@@ -75,13 +75,65 @@ export function WatchClientView({
 
   const [currentVideo, setCurrentVideo] = useState<VideoDetail>(initialVideo);
   const [status, setStatus] = useState<string>(initialVideo.transcodeStatus);
+  const [lastPosition, setLastPosition] = useState<number | null>(null);
   const [relatedVideos, setRelatedVideos] =
     useState<RelatedVideo[]>(initialRelatedVideos);
   const [isFavorite, setIsFavorite] = useState<boolean>(
     initialVideo.isFavorite || false,
   );
-  const [isDeleting, setIsDeleting] = useState<boolean>(false);
+  const [isTheaterMode, setIsTheaterMode] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [playlistsState, setPlaylistsState] = useState<any[]>(userPlaylists);
+
+  useEffect(() => {
+    const fetchLastPosition = async () => {
+      try {
+        const res = await fetch(
+          `${BACKEND_URL}/history/video/${videoId}/position`,
+        );
+        if (res.ok) {
+          const data = await res.json();
+          if (data.position && data.position > 0) {
+            setLastPosition(data.position);
+          }
+        }
+      } catch {}
+    };
+    fetchLastPosition();
+  }, [videoId]);
+
+  useEffect(() => {
+    if (!isPlaying) return;
+    const interval = setInterval(() => {
+      const video = document.querySelector("video");
+      if (video && video.currentTime > 0) {
+        fetch(`${BACKEND_URL}/history/video/${videoId}/position`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ position: Math.floor(video.currentTime) }),
+        }).catch(() => {});
+      }
+    }, 15000);
+    return () => clearInterval(interval);
+  }, [isPlaying, videoId]);
+
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      const video = document.querySelector("video");
+      if (video && video.currentTime > 0) {
+        navigator.sendBeacon(
+          `${BACKEND_URL}/history/video/${videoId}/position`,
+          new Blob(
+            [JSON.stringify({ position: Math.floor(video.currentTime) })],
+            { type: "application/json" },
+          ),
+        );
+      }
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [videoId]);
 
   useEffect(() => {
     if (status === "COMPLETED" || status === "FAILED") return;
@@ -247,9 +299,15 @@ export function WatchClientView({
 
       {/* Main Content Layout */}
       <main className="mx-auto px-4 pt-20 pb-12 lg:px-8">
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-3 xl:grid-cols-4">
+        <div
+          className={`grid grid-cols-1 gap-8 ${isTheaterMode ? "grid-cols-1" : "lg:grid-cols-3 xl:grid-cols-4"}`}
+        >
           {/* Main Video Section (Left Column) */}
-          <div className="lg:col-span-2 xl:col-span-3">
+          <div
+            className={
+              isTheaterMode ? "col-span-1" : "lg:col-span-2 xl:col-span-3"
+            }
+          >
             {/* Custom Media Player */}
             <div className="relative aspect-video overflow-hidden rounded-2xl bg-black shadow-lg">
               {status !== "COMPLETED" && (
@@ -266,6 +324,9 @@ export function WatchClientView({
               <CustomMediaPlayer
                 src={getMediaUrl(currentVideo.videoUrl)}
                 poster={getMediaUrl(currentVideo.thumbnailUrl)}
+                startTime={lastPosition ?? undefined}
+                onPlay={() => setIsPlaying(true)}
+                onPause={() => setIsPlaying(false)}
               />
             </div>
 
@@ -346,6 +407,16 @@ export function WatchClientView({
                   <span>{isFavorite ? "Favorited" : "Favorite"}</span>
                 </Button>
 
+                {/* Theater Mode Button */}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="rounded-full gap-2"
+                  onClick={() => setIsTheaterMode(!isTheaterMode)}
+                >
+                  {isTheaterMode ? "Exit Theater" : "Theater Mode"}
+                </Button>
+
                 {/* Download Video Button */}
                 <Button
                   variant="outline"
@@ -363,7 +434,7 @@ export function WatchClientView({
                     <ListVideo className="h-4 w-4" />
                     <span>Save</span>
                   </DialogTrigger>
-                  <DialogContent className="sm:max-w-106.25">
+                  <DialogContent className="sm:max-w-md">
                     <DialogHeader>
                       <DialogTitle>Save to playlist</DialogTitle>
                     </DialogHeader>
@@ -507,7 +578,7 @@ export function WatchClientView({
           </div>
 
           {/* Related Videos / Playlist Sidebar (Right Column) */}
-          <div className="space-y-4">
+          <div className={`space-y-4 ${isTheaterMode ? "hidden" : ""}`}>
             {listId && playlistQueue ? (
               <div className="bg-muted/30 rounded-xl border p-4 mb-6">
                 <h2 className="text-sm font-semibold tracking-tight">
@@ -516,7 +587,7 @@ export function WatchClientView({
                 <p className="text-xs text-muted-foreground mb-3">
                   Playlist Queue
                 </p>
-                <div className="flex flex-col gap-2 max-h-100 overflow-y-auto pr-2">
+                <div className="flex flex-col gap-2 max-h-96 overflow-y-auto pr-2">
                   {playlistQueue.items?.map((item: any) => {
                     if (item.type !== "video") return null;
                     const isCurrent = item.videoId === videoId;
