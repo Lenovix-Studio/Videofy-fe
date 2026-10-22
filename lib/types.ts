@@ -35,6 +35,7 @@ export interface VideoDetail {
   uploader: string;
   views: number;
   source: string | null;
+  transcodeStatus: string;
   createdAt: string;
   updatedAt: string;
   isFavorite: boolean;

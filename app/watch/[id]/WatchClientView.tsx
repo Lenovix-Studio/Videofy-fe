@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   Pencil,
   Trash2,
@@ -73,6 +73,7 @@ export function WatchClientView({
   const router = useRouter();
 
   const [currentVideo, setCurrentVideo] = useState<VideoDetail>(initialVideo);
+  const [status, setStatus] = useState<string>(initialVideo.transcodeStatus);
   const [relatedVideos, setRelatedVideos] =
     useState<RelatedVideo[]>(initialRelatedVideos);
   const [isFavorite, setIsFavorite] = useState<boolean>(
@@ -80,6 +81,27 @@ export function WatchClientView({
   );
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [playlistsState, setPlaylistsState] = useState<any[]>(userPlaylists);
+
+  useEffect(() => {
+    if (status === "COMPLETED" || status === "FAILED") return;
+
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch(`${BACKEND_URL}/videos/${videoId}/status`);
+        if (!res.ok) return;
+        const { transcodeStatus } = await res.json();
+        setStatus(transcodeStatus);
+        if (transcodeStatus === "COMPLETED") {
+          const detailRes = await fetch(`${BACKEND_URL}/videos/${videoId}`);
+          if (detailRes.ok) {
+            setCurrentVideo(await detailRes.json());
+          }
+        }
+      } catch {}
+    }, 8000);
+
+    return () => clearInterval(interval);
+  }, [status, videoId]);
 
   // Handler Hapus Video
   const handleDeleteVideo = async () => {
@@ -229,6 +251,17 @@ export function WatchClientView({
           <div className="lg:col-span-2 xl:col-span-3">
             {/* Custom Media Player */}
             <div className="relative aspect-video overflow-hidden rounded-2xl bg-black shadow-lg">
+              {status !== "COMPLETED" && (
+                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/80 text-white p-4">
+                  <Loader2 className="h-8 w-8 animate-spin text-primary mb-2" />
+                  <p className="text-sm font-semibold">
+                    Video sedang diproses ({status})...
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Halaman akan diperbarui otomatis setelah selesai.
+                  </p>
+                </div>
+              )}
               <CustomMediaPlayer
                 src={getMediaUrl(currentVideo.videoUrl)}
                 poster={getMediaUrl(currentVideo.thumbnailUrl)}
