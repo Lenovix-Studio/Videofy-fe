@@ -48,6 +48,12 @@ export interface RelatedVideo {
   duration: string;
   date: string;
 }
+export interface Comment {
+  id: string;
+  videoId: string;
+  content: string;
+  createdAt: string;
+}
 
 // History Page
 export interface HistoryVideo {

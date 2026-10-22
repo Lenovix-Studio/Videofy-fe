@@ -50,6 +50,7 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { CustomMediaPlayer } from "@/components/CustomMediaPlayer";
+import { CommentSection } from "@/components/CommentSection";
 import { BACKEND_URL } from "@/lib/constant";
 import { RelatedVideo, VideoDetail } from "@/lib/types";
 
@@ -500,6 +501,7 @@ export function WatchClientView({
                     {currentVideo.description || "Tidak ada deskripsi video."}
                   </p>
                 </div>
+                <CommentSection videoId={videoId} />
               </CardContent>
             </Card>
           </div>

@@ -32,3 +32,21 @@ export const formatDate = (dateString: string): string => {
     timeZone: "Asia/Jakarta",
   });
 };
+
+// Format Relative Time
+export const formatRelativeTime = (dateString: string): string => {
+  if (!dateString) return "-";
+  const now = new Date();
+  const past = new Date(dateString);
+  const diffInMs = now.getTime() - past.getTime();
+  const diffInSecs = Math.floor(diffInMs / 1000);
+  const diffInMins = Math.floor(diffInSecs / 60);
+  const diffInHours = Math.floor(diffInMins / 60);
+  const diffInDays = Math.floor(diffInHours / 24);
+
+  if (diffInSecs < 60) return "baru saja";
+  if (diffInMins < 60) return `${diffInMins} menit lalu`;
+  if (diffInHours < 24) return `${diffInHours} jam lalu`;
+  if (diffInDays < 7) return `${diffInDays} hari lalu`;
+  return formatDate(dateString);
+};
