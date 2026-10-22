@@ -133,37 +133,79 @@ export function WatchClientView({
     }
   };
 
-  const handleTogglePlaylist = async (playlistId: string, isChecked: boolean, savedItemId?: string) => {
+  const handleTogglePlaylist = async (
+    playlistId: string,
+    isChecked: boolean,
+    savedItemId?: string,
+  ) => {
     if (isChecked) {
-      // Optimistic update
       const tempId = Date.now().toString();
-      setPlaylistsState((prev) => prev.map((p) => p.id === playlistId ? { ...p, items: [...(p.items || []), { id: tempId, videoId, type: "video" }] } : p));
-      
+      setPlaylistsState((prev) =>
+        prev.map((p) =>
+          p.id === playlistId
+            ? {
+                ...p,
+                items: [
+                  ...(p.items || []),
+                  { id: tempId, videoId, type: "video" },
+                ],
+              }
+            : p,
+        ),
+      );
+
       try {
-        const res = await fetch(`${BACKEND_URL}/playlists/${playlistId}/items`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ type: 'video', videoId })
-        });
-        
+        const res = await fetch(
+          `${BACKEND_URL}/playlists/${playlistId}/items`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ type: "video", videoId }),
+          },
+        );
+
         if (res.ok) {
           const newItem = await res.json();
-          setPlaylistsState((prev) => prev.map((p) => p.id === playlistId ? { ...p, items: p.items.map((i: any) => i.id === tempId ? newItem : i) } : p));
+          setPlaylistsState((prev) =>
+            prev.map((p) =>
+              p.id === playlistId
+                ? {
+                    ...p,
+                    items: p.items.map((i: any) =>
+                      i.id === tempId ? newItem : i,
+                    ),
+                  }
+                : p,
+            ),
+          );
           toast.success("Tersimpan ke playlist");
         } else {
           throw new Error("Gagal menyimpan");
         }
       } catch (err) {
         toast.error("Gagal menyimpan ke playlist");
-        // Revert
-        setPlaylistsState((prev) => prev.map((p) => p.id === playlistId ? { ...p, items: p.items.filter((i: any) => i.id !== tempId) } : p));
+        setPlaylistsState((prev) =>
+          prev.map((p) =>
+            p.id === playlistId
+              ? { ...p, items: p.items.filter((i: any) => i.id !== tempId) }
+              : p,
+          ),
+        );
       }
     } else if (savedItemId) {
-      // Optimistic delete
-      setPlaylistsState((prev) => prev.map((p) => p.id === playlistId ? { ...p, items: p.items.filter((i: any) => i.id !== savedItemId) } : p));
-      
+      setPlaylistsState((prev) =>
+        prev.map((p) =>
+          p.id === playlistId
+            ? { ...p, items: p.items.filter((i: any) => i.id !== savedItemId) }
+            : p,
+        ),
+      );
+
       try {
-        const res = await fetch(`${BACKEND_URL}/playlists/${playlistId}/items/${savedItemId}`, { method: 'DELETE' });
+        const res = await fetch(
+          `${BACKEND_URL}/playlists/${playlistId}/items/${savedItemId}`,
+          { method: "DELETE" },
+        );
         if (res.ok) {
           toast.success("Dihapus dari playlist");
         } else {
@@ -171,8 +213,7 @@ export function WatchClientView({
         }
       } catch (err) {
         toast.error("Gagal menghapus dari playlist");
-        // Revert is harder without original item, but for simplicity we reload or rely on accurate state
-        router.refresh(); 
+        router.refresh();
       }
     }
   };
@@ -206,7 +247,7 @@ export function WatchClientView({
                 <span>{currentVideo.views} views</span>
               </div>
               <Separator orientation="vertical" className="h-3" />
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1" suppressHydrationWarning>
                 <Calendar className="h-3.5 w-3.5" />
                 <span>{formatDate(currentVideo.createdAt)}</span>
               </div>
@@ -294,22 +335,39 @@ export function WatchClientView({
                     </DialogHeader>
                     <div className="py-4 space-y-4">
                       {userPlaylists.length === 0 ? (
-                        <p className="text-sm text-muted-foreground text-center">You don't have any playlists yet.</p>
+                        <p className="text-sm text-muted-foreground text-center">
+                          You don't have any playlists yet.
+                        </p>
                       ) : (
                         <div className="space-y-3 max-h-60 overflow-y-auto pr-2">
                           {playlistsState.map((playlist) => {
-                            const savedItem = playlist.items?.find((item: any) => item.videoId === videoId && item.type === "video");
+                            const savedItem = playlist.items?.find(
+                              (item: any) =>
+                                item.videoId === videoId &&
+                                item.type === "video",
+                            );
                             const isSaved = !!savedItem;
 
                             return (
-                              <label key={playlist.id} className="flex items-center gap-3 cursor-pointer">
-                                <input 
-                                  type="checkbox" 
+                              <label
+                                key={playlist.id}
+                                className="flex items-center gap-3 cursor-pointer"
+                              >
+                                <input
+                                  type="checkbox"
                                   checked={isSaved}
-                                  className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary" 
-                                  onChange={(e) => handleTogglePlaylist(playlist.id, e.target.checked, savedItem?.id)}
+                                  className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+                                  onChange={(e) =>
+                                    handleTogglePlaylist(
+                                      playlist.id,
+                                      e.target.checked,
+                                      savedItem?.id,
+                                    )
+                                  }
                                 />
-                                <span className="text-sm">{playlist.title}</span>
+                                <span className="text-sm">
+                                  {playlist.title}
+                                </span>
                               </label>
                             );
                           })}
@@ -425,10 +483,9 @@ export function WatchClientView({
                 </p>
                 <div className="flex flex-col gap-2 max-h-100 overflow-y-auto pr-2">
                   {playlistQueue.items?.map((item: any) => {
-                    // Hanya tampilkan video (lewati foto)
                     if (item.type !== "video") return null;
                     const isCurrent = item.videoId === videoId;
-                    
+
                     return (
                       <Link
                         key={item.id}
@@ -443,7 +500,9 @@ export function WatchClientView({
                           />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <h3 className={`line-clamp-2 text-xs font-semibold leading-snug ${isCurrent ? "text-primary" : ""}`}>
+                          <h3
+                            className={`line-clamp-2 text-xs font-semibold leading-snug ${isCurrent ? "text-primary" : ""}`}
+                          >
                             {item.video?.title}
                           </h3>
                           <p className="mt-1 text-[10px] text-muted-foreground">

@@ -48,6 +48,7 @@ function formatDate(dateString: string) {
       day: "numeric",
       month: "short",
       year: "numeric",
+      timeZone: "Asia/Jakarta",
     }).format(date);
   } catch {
     return dateString;
@@ -221,7 +222,10 @@ function VideoCardBase({ video, priority = false }: VideoCardProps) {
               <h2 className="line-clamp-1 text-sm font-semibold leading-5 transition group-hover:text-primary">
                 {video.title}
               </h2>
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p
+                className="mt-1 text-xs text-muted-foreground"
+                suppressHydrationWarning
+              >
                 {formatDate(video.createdAt)}
               </p>
             </div>
