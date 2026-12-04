@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { BACKEND_URL } from "@/lib/constant";
 import { TagItem } from "@/lib/types";
+import { VideoPostBadge } from "@/components/VideoPostBadge";
 
 export default function TagsPage() {
   const [tagsList, setTagsList] = useState<TagItem[]>([]);
@@ -86,6 +87,7 @@ export default function TagsPage() {
             ? video.thumbnailUrl
             : `${BACKEND_URL}${video.thumbnailUrl}`,
           duration: `${Math.floor(video.duration / 60)}:${String(video.duration % 60).padStart(2, "0")}`,
+          post: video.post ?? null,
           date: new Date(video.createdAt).toLocaleDateString("id-ID", {
             year: "numeric",
             month: "long",
@@ -240,6 +242,7 @@ export default function TagsPage() {
                         <p className="text-xs text-muted-foreground">
                           {video.date}
                         </p>
+                        <VideoPostBadge post={video.post} />
                       </div>
                     </CardContent>
                   </Card>

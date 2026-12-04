@@ -37,15 +37,15 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Header } from "@/components/header";
 import { Badge } from "@/components/ui/badge";
-import { TagOption } from "@/lib/types";
+import { SelectedPhoto, SelectedVideo, TagOption } from "@/lib/types";
 import { BACKEND_URL } from "@/lib/constant";
 
 export default function UploadPage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [source, setSource] = useState("");
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [videoPreview, setVideoPreview] = useState<string | null>(null);
+  const [selectedVideos, setSelectedVideos] = useState<SelectedVideo[]>([]);
+  const [selectedPhotos, setSelectedPhotos] = useState<SelectedPhoto[]>([]);
   const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
   const [thumbPreview, setThumbPreview] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -60,6 +60,7 @@ export default function UploadPage() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const thumbInputRef = useRef<HTMLInputElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
 
   // Fetch tag
   useEffect(() => {
@@ -101,33 +102,76 @@ export default function UploadPage() {
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file && file.type.startsWith("video/")) {
-      handleSetVideoFile(file);
-    } else {
-      toast.error("File harus berupa video!");
-    }
+    handleAddVideoFiles(e.dataTransfer.files);
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) handleSetVideoFile(file);
+    if (e.target.files) handleAddVideoFiles(e.target.files);
+    e.currentTarget.value = "";
   };
 
-  const handleSetVideoFile = (file: File) => {
-    setSelectedFile(file);
-    setVideoPreview(URL.createObjectURL(file));
-    if (!title) {
-      const fileNameWithoutExt = file.name.replace(/\.[^/.]+$/, "");
-      setTitle(fileNameWithoutExt);
+  const handleAddVideoFiles = (files: FileList | File[]) => {
+    const candidates = Array.from(files);
+    const videoFiles = candidates.filter((file) =>
+      file.type.startsWith("video/"),
+    );
+
+    if (videoFiles.length !== candidates.length) {
+      toast.error("Semua file yang dipilih harus berupa video.");
     }
+    if (videoFiles.length === 0) return;
+
+    if (selectedVideos.length === 0 && !title.trim()) {
+      setTitle(videoFiles[0].name.replace(/\.[^/.]+$/, ""));
+    }
+
+    const newVideos = videoFiles.map((file) => ({
+      id: crypto.randomUUID(),
+      file,
+      previewUrl: URL.createObjectURL(file),
+    }));
+    setSelectedVideos((previous) => [...previous, ...newVideos]);
   };
 
-  const handleRemoveFile = () => {
-    setSelectedFile(null);
-    if (videoPreview) URL.revokeObjectURL(videoPreview);
-    setVideoPreview(null);
-    if (fileInputRef.current) fileInputRef.current.value = "";
+  const handleRemoveVideo = (videoId: string) => {
+    const video = selectedVideos.find((item) => item.id === videoId);
+    if (!video) return;
+
+    URL.revokeObjectURL(video.previewUrl);
+    setSelectedVideos((previous) =>
+      previous.filter((item) => item.id !== videoId),
+    );
+  };
+
+  const handleAddPhotos = (files: FileList | null) => {
+    if (!files) return;
+
+    const selected = Array.from(files);
+    const imageFiles = selected.filter((file) =>
+      file.type.startsWith("image/"),
+    );
+    if (imageFiles.length !== selected.length) {
+      toast.error("Semua foto tambahan harus berupa gambar.");
+    }
+
+    if (imageFiles.length === 0) return;
+
+    const newPhotos = imageFiles.map((file) => ({
+      id: crypto.randomUUID(),
+      file,
+      previewUrl: URL.createObjectURL(file),
+    }));
+    setSelectedPhotos((previous) => [...previous, ...newPhotos]);
+  };
+
+  const handleRemovePhoto = (photoId: string) => {
+    const photo = selectedPhotos.find((item) => item.id === photoId);
+    if (!photo) return;
+
+    URL.revokeObjectURL(photo.previewUrl);
+    setSelectedPhotos((previous) =>
+      previous.filter((selected) => selected.id !== photoId),
+    );
   };
 
   const handleThumbSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -138,6 +182,7 @@ export default function UploadPage() {
     } else {
       toast.error("File thumbnail harus berupa gambar!");
     }
+    e.currentTarget.value = "";
   };
 
   const handleRemoveThumb = () => {
@@ -149,16 +194,20 @@ export default function UploadPage() {
 
   const handlePreSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedFile) {
+    if (selectedVideos.length === 0) {
       toast.error("Silakan pilih file video terlebih dahulu.");
       return;
     }
-    
-    // Auto-add any pending tag in the input box before confirming
+
+    if (!title.trim()) {
+      toast.error("Judul video wajib diisi.");
+      return;
+    }
+
     if (tagInput.trim()) {
       addTags([tagInput]);
     }
-    
+
     setShowConfirmDialog(true);
   };
 
@@ -207,81 +256,94 @@ export default function UploadPage() {
     setIsUploading(true);
     setUploadProgress(0);
 
+    const tagsToSend = [...selectedTags];
+    if (
+      tagInput.trim() &&
+      !tagsToSend.some(
+        (tag) => tag.toLowerCase() === tagInput.trim().toLowerCase(),
+      )
+    ) {
+      tagsToSend.push(tagInput.trim());
+    }
+
     const formData = new FormData();
-    formData.append("title", title);
+    formData.append("title", title.trim());
     if (description) formData.append("description", description);
     if (source) formData.append("source", source);
-
-    if (selectedTags.length > 0) {
-      formData.append("tagIds", selectedTags.join(","));
+    if (tagsToSend.length > 0) {
+      formData.append("tagIds", tagsToSend.join(","));
     }
-
-    formData.append("video", selectedFile as Blob);
+    selectedVideos.forEach((video) => formData.append("video", video.file));
     if (thumbnailFile) {
-      formData.append("thumbnail", thumbnailFile as Blob);
+      selectedVideos.forEach(() => formData.append("thumbnail", thumbnailFile));
     }
+    selectedPhotos.forEach((photo) => formData.append("photos", photo.file));
 
     try {
-      const xhr = new XMLHttpRequest();
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.upload.addEventListener("progress", (event) => {
+          if (event.lengthComputable) {
+            setUploadProgress(Math.round((event.loaded / event.total) * 100));
+          }
+        });
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve();
+            return;
+          }
 
-      xhr.upload.addEventListener("progress", (event) => {
-        if (event.lengthComputable) {
-          const percent = Math.round((event.loaded / event.total) * 100);
-          setUploadProgress(percent);
-        }
+          let errorMessage = "Gagal mengunggah post.";
+          try {
+            const response = JSON.parse(xhr.responseText) as {
+              message?: string;
+            };
+            if (response.message) errorMessage = response.message;
+          } catch {}
+          reject(new Error(errorMessage));
+        };
+        xhr.onerror = () => reject(new Error("Gagal mengunggah post."));
+        xhr.onabort = () => reject(new Error("Unggahan post dibatalkan."));
+        xhr.open("POST", `${BACKEND_URL}/videos/upload`);
+        xhr.send(formData);
       });
 
-      xhr.onreadystatechange = () => {
-        if (xhr.readyState === XMLHttpRequest.DONE) {
-          setIsUploading(false);
-
-          if (xhr.status >= 200 && xhr.status < 300) {
-            setIsSuccess(true);
-            const DURATION = 2000;
-
-            toast.custom(
-              (t) => (
-                <div className="flex w-full max-w-sm flex-col gap-2.5 rounded-lg border bg-background p-4 shadow-lg text-foreground">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-500">
-                      <CheckCircle2 className="h-4 w-4" />
-                    </div>
-                    <p className="text-sm font-medium">
-                      Video berhasil diunggah! Memuat ulang...
-                    </p>
-                  </div>
-                  <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
-                    <div
-                      className="h-full bg-emerald-500 transition-all ease-linear"
-                      style={{
-                        animation: `shrink ${DURATION}ms linear forwards`,
-                      }}
-                    />
-                  </div>
-                </div>
-              ),
-              { duration: DURATION },
-            );
-
-            setTimeout(() => {
-              window.location.reload();
-            }, DURATION);
-          } else {
-            let errorMsg = "Gagal mengunggah video.";
-            try {
-              const res = JSON.parse(xhr.responseText);
-              errorMsg = res.message || errorMsg;
-            } catch {}
-            toast.error(errorMsg);
-          }
-        }
-      };
-
-      xhr.open("POST", `${BACKEND_URL}/videos/upload`);
-      xhr.send(formData);
-    } catch (error: any) {
       setIsUploading(false);
-      toast.error("Terjadi kesalahan jaringan atau server.");
+      setIsSuccess(true);
+      const DURATION = 2000;
+      toast.custom(
+        () => (
+          <div className="flex w-full max-w-sm flex-col gap-2.5 rounded-lg border bg-background p-4 shadow-lg text-foreground">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-500">
+                <CheckCircle2 className="h-4 w-4" />
+              </div>
+              <p className="text-sm font-medium">
+                Post berisi {selectedVideos.length} video berhasil diunggah!
+                Memuat ulang...
+              </p>
+            </div>
+            <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
+              <div
+                className="h-full bg-emerald-500 transition-all ease-linear"
+                style={{ animation: `shrink ${DURATION}ms linear forwards` }}
+              />
+            </div>
+          </div>
+        ),
+        { duration: DURATION },
+      );
+
+      setTimeout(() => {
+        window.location.reload();
+      }, DURATION);
+    } catch (error: unknown) {
+      setIsUploading(false);
+      const detail =
+        error instanceof Error
+          ? error.message
+          : "Terjadi kesalahan jaringan atau server.";
+      toast.error(detail);
     }
   };
 
@@ -308,7 +370,9 @@ export default function UploadPage() {
                 type="button"
                 size="sm"
                 onClick={handlePreSubmit}
-                disabled={!selectedFile || !title.trim() || isUploading}
+                disabled={
+                  selectedVideos.length === 0 || !title.trim() || isUploading
+                }
                 className="gap-1.5 font-medium shadow-sm transition-all"
               >
                 {isUploading ? (
@@ -345,6 +409,10 @@ export default function UploadPage() {
                 disabled={isUploading}
                 required
               />
+              <p className="text-xs text-muted-foreground">
+                Judul, deskripsi, sumber, dan tag ini berlaku untuk semua video
+                yang dipilih.
+              </p>
             </div>
 
             {/* Description */}
@@ -464,8 +532,8 @@ export default function UploadPage() {
                 Thumbnail Custom (Opsional)
               </Label>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Jika dikosongkan, thumbnail akan dibuat otomatis dari frame awal
-                video.
+                Thumbnail ini dipakai untuk semua video. Jika dikosongkan,
+                thumbnail setiap video dibuat otomatis.
               </p>
             </div>
 
@@ -549,127 +617,184 @@ export default function UploadPage() {
           <div className="space-y-3">
             <Label className="text-base font-semibold flex items-center gap-2">
               <FileVideo className="h-4 w-4 text-primary" />
-              File Video <span className="text-destructive">*</span>
+              Video dalam satu post <span className="text-destructive">*</span>
             </Label>
 
-            {!selectedFile ? (
-              <div
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                onDrop={handleDrop}
-                onClick={() => fileInputRef.current?.click()}
-                className={`group flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-10 text-center transition-all cursor-pointer ${
-                  isDragging
-                    ? "border-primary bg-primary/10 scale-[0.99]"
-                    : "border-muted-foreground/25 hover:border-primary/50 hover:bg-muted/30"
-                }`}
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="video/*"
-                  onChange={handleFileSelect}
-                  className="hidden"
-                />
-                <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary group-hover:scale-110 transition-transform">
-                  <Upload className="h-7 w-7" />
-                </div>
-                <h3 className="mt-4 text-base font-semibold text-foreground">
-                  Tarik & Lepas file video di sini
-                </h3>
-                <p className="mt-1 text-xs text-muted-foreground max-w-xs">
-                  Format yang didukung: MP4, WebM, MOV, atau MKV
-                </p>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  type="button"
-                  className="mt-5 font-medium shadow-sm"
-                >
-                  Pilih File Dari Komputer
-                </Button>
+            <div
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              onClick={() => fileInputRef.current?.click()}
+              className={`group flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-10 text-center transition-all cursor-pointer ${
+                isDragging
+                  ? "border-primary bg-primary/10 scale-[0.99]"
+                  : "border-muted-foreground/25 hover:border-primary/50 hover:bg-muted/30"
+              }`}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="video/*"
+                multiple
+                onChange={handleFileSelect}
+                onClick={(event) => event.stopPropagation()}
+                className="hidden"
+              />
+              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary group-hover:scale-110 transition-transform">
+                <Upload className="h-7 w-7" />
               </div>
-            ) : (
-              <Card className="relative overflow-hidden border bg-card/80 backdrop-blur-sm shadow-md transition-all">
-                <CardContent className="p-1 sm:px-4 flex flex-col md:flex-row gap-5 items-start">
-                  <div className="relative aspect-video w-full md:w-110 rounded-xl overflow-hidden bg-black shadow-inner shrink-0 group">
-                    {videoPreview && (
+              <h3 className="mt-4 text-base font-semibold text-foreground">
+                Tarik & Lepas video untuk post ini
+              </h3>
+              <p className="mt-1 text-xs text-muted-foreground max-w-xs">
+                Pilih video sebanyak yang diperlukan. Urutan di bawah ini
+                menjadi urutan playlist.
+              </p>
+              <Button
+                variant="secondary"
+                size="sm"
+                type="button"
+                className="mt-5 font-medium shadow-sm"
+              >
+                Pilih File Dari Komputer
+              </Button>
+            </div>
+
+            {isUploading && (
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-xs font-semibold">
+                  <span className="text-primary flex items-center gap-1.5">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Mengunggah satu post...
+                  </span>
+                  <span className="text-foreground">{uploadProgress}%</span>
+                </div>
+                <Progress value={uploadProgress} className="h-2 rounded-full" />
+              </div>
+            )}
+
+            {selectedVideos.map((video, index) => (
+              <Card
+                key={video.id}
+                className="relative overflow-hidden border bg-card/80 shadow-sm"
+              >
+                <CardContent className="p-3 sm:p-4">
+                  <div className="flex flex-col gap-4 sm:flex-row">
+                    <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black sm:w-64">
                       <video
-                        src={videoPreview}
+                        src={video.previewUrl}
                         controls
                         className="h-full w-full object-contain"
                       />
-                    )}
-                    {thumbPreview && (
-                      <div className="absolute top-2 left-2 z-10 flex items-center gap-1 rounded-md bg-black/70 px-2 py-1 text-[10px] font-medium text-white backdrop-blur-md">
-                        <ImageIcon className="h-3 w-3 text-emerald-400" />
-                        <span>Thumbnail Diterapkan</span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex-1 space-y-3 w-full min-w-0">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="inline-block h-2.5 w-2.5 rounded-full bg-primary animate-pulse shrink-0" />
-                          <h4
-                            className="font-semibold text-sm truncate text-foreground"
-                            title={selectedFile.name}
-                          >
-                            {selectedFile.name}
-                          </h4>
-                        </div>
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                          <span className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 font-medium text-[11px]">
-                            {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB
-                          </span>
-                          <span>•</span>
-                          <span className="uppercase text-[11px] font-medium">
-                            {selectedFile.name.split(".").pop()}
-                          </span>
-                        </div>
-                      </div>
-
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={handleRemoveFile}
-                        disabled={isUploading}
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0"
-                        title="Hapus Video"
-                      >
-                        <X className="h-4 w-4" />
-                      </Button>
+                      <span className="absolute left-2 top-2 rounded bg-black/70 px-2 py-1 text-xs font-medium text-white">
+                        Video {index + 1}
+                      </span>
                     </div>
-
-                    {isUploading ? (
-                      <div className="space-y-1.5 pt-1">
-                        <div className="flex justify-between text-xs font-semibold">
-                          <span className="text-primary flex items-center gap-1.5">
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            Mengunggah ke server...
-                          </span>
-                          <span className="text-foreground">
-                            {uploadProgress}%
-                          </span>
+                    <div className="min-w-0 flex-1 space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 space-y-1">
+                          <h4
+                            className="truncate text-sm font-semibold"
+                            title={video.file.name}
+                          >
+                            {video.file.name}
+                          </h4>
+                          <p className="text-xs text-muted-foreground">
+                            {(video.file.size / (1024 * 1024)).toFixed(2)} MB
+                          </p>
                         </div>
-                        <Progress
-                          value={uploadProgress}
-                          className="h-2 rounded-full"
-                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleRemoveVideo(video.id)}
+                          disabled={isUploading}
+                          className="h-8 w-8 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                          title="Hapus Video"
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
                       </div>
-                    ) : (
-                      <div className="pt-1 flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-                        <CheckCircle2 className="h-4 w-4" />
-                        <span>Video siap dipublikasikan</span>
-                      </div>
-                    )}
+                      <p className="text-xs text-muted-foreground">
+                        Urutan playlist: {index + 1}
+                      </p>
+                    </div>
                   </div>
                 </CardContent>
               </Card>
-            )}
+            ))}
+
+            <Card className="border bg-card/60">
+              <CardContent className="space-y-3 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <Label className="text-sm font-semibold">
+                      Foto galeri post (opsional)
+                    </Label>
+                    <p className="text-xs text-muted-foreground">
+                      Foto tampil bersama semua video di post ini, bukan
+                      thumbnail. Jumlah foto dan ukuran file tidak dibatasi.
+                    </p>
+                  </div>
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={(event) => {
+                      handleAddPhotos(event.currentTarget.files);
+                      event.currentTarget.value = "";
+                    }}
+                    onClick={(event) => event.stopPropagation()}
+                    className="hidden"
+                    disabled={isUploading}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => photoInputRef.current?.click()}
+                    disabled={isUploading}
+                  >
+                    <ImageIcon className="mr-2 h-4 w-4" />
+                    Tambah Foto
+                  </Button>
+                </div>
+                {selectedPhotos.length > 0 && (
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {selectedPhotos.map((photo) => (
+                      <div
+                        key={photo.id}
+                        className="relative overflow-hidden rounded-lg border"
+                      >
+                        <img
+                          src={photo.previewUrl}
+                          alt={photo.file.name}
+                          className="aspect-video w-full object-cover"
+                        />
+                        <p
+                          className="truncate px-2 py-1 text-xs"
+                          title={photo.file.name}
+                        >
+                          {photo.file.name}
+                        </p>
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="icon"
+                          onClick={() => handleRemovePhoto(photo.id)}
+                          disabled={isUploading}
+                          className="absolute right-1 top-1 h-7 w-7"
+                          title="Hapus foto"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           </div>
         </form>
       </main>
@@ -681,6 +806,10 @@ export default function UploadPage() {
             <AlertDialogTitle>Konfirmasi Unggah Video</AlertDialogTitle>
             <AlertDialogDescription>
               Apakah Anda yakin ingin mempublikasikan video{" "}
+              <strong className="text-foreground">
+                {selectedVideos.length} video
+              </strong>{" "}
+              sebagai satu post dengan judul{" "}
               <strong className="text-foreground">{title}</strong>?
               {!thumbnailFile && (
                 <span className="block mt-2 text-xs text-amber-600 dark:text-amber-400">

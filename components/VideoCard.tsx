@@ -6,61 +6,17 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { BACKEND_URL } from "@/lib/constant";
+import { VideoPostBadge } from "@/components/VideoPostBadge";
+import { Tag, Video } from "@/lib/types";
+import {
+  formatDate,
+  formatDurationFromSeconds,
+  getFullMediaUrl,
+} from "@/lib/helper";
 
 interface VideoCardProps {
   video: Video;
   priority?: boolean;
-}
-
-interface Video {
-  id: string;
-  title: string;
-  thumbnailUrl: string;
-  videoUrl: string;
-  duration: string;
-  createdAt: string;
-  favorites?: any;
-  tags?: VideoTagRelation[];
-}
-
-interface VideoTagRelation {
-  tag: Tag;
-}
-
-interface Tag {
-  id: string;
-  name: string;
-  slug: string;
-}
-
-const formatDurationFromSeconds = (totalSecondsStr: string | number) => {
-  const totalSeconds = Number(totalSecondsStr) || 0;
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  const paddedSeconds = seconds < 10 ? `0${seconds}` : seconds;
-  return `${minutes}:${paddedSeconds}`;
-};
-
-function formatDate(dateString: string) {
-  try {
-    const date = new Date(dateString);
-    return new Intl.DateTimeFormat("id-ID", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      timeZone: "Asia/Jakarta",
-    }).format(date);
-  } catch {
-    return dateString;
-  }
-}
-
-function getFullMediaUrl(path: string) {
-  if (!path) return "";
-  if (path.startsWith("http://") || path.startsWith("https://")) {
-    return path;
-  }
-  return `${BACKEND_URL}${path.startsWith("/") ? "" : "/"}${path}`;
 }
 
 function VideoCardBase({ video, priority = false }: VideoCardProps) {
@@ -222,12 +178,15 @@ function VideoCardBase({ video, priority = false }: VideoCardProps) {
               <h2 className="line-clamp-1 text-sm font-semibold leading-5 transition group-hover:text-primary">
                 {video.title}
               </h2>
-              <p
-                className="mt-1 text-xs text-muted-foreground"
-                suppressHydrationWarning
-              >
-                {formatDate(video.createdAt)}
-              </p>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                <p
+                  className="text-xs text-muted-foreground"
+                  suppressHydrationWarning
+                >
+                  {formatDate(video.createdAt)}
+                </p>
+                <VideoPostBadge post={video.post} />
+              </div>
             </div>
           </div>
         </CardContent>

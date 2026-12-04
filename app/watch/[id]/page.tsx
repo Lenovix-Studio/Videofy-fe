@@ -31,17 +31,20 @@ export default async function WatchPage({ params, searchParams }: PageProps) {
     ];
 
     if (listId) {
-      fetchPromises.push(fetch(`${BACKEND_URL}/playlists/${listId}`, { cache: "no-store" }));
+      fetchPromises.push(
+        fetch(`${BACKEND_URL}/playlists/${listId}`, { cache: "no-store" }),
+      );
     }
 
-    const [detailRes, relatedRes, playlistsRes, queueRes] = await Promise.all(fetchPromises);
+    const [detailRes, relatedRes, playlistsRes, queueRes] =
+      await Promise.all(fetchPromises);
 
     if (!detailRes.ok) {
       return notFound();
     }
 
     currentVideo = await detailRes.json();
-    
+
     if (relatedRes.ok) {
       relatedVideos = await relatedRes.json();
     }
@@ -62,10 +65,11 @@ export default async function WatchPage({ params, searchParams }: PageProps) {
   }
 
   return (
-    <WatchClientView 
-      videoId={videoId} 
-      listId={listId} 
-      initialVideo={currentVideo} 
+    <WatchClientView
+      key={videoId}
+      videoId={videoId}
+      listId={listId}
+      initialVideo={currentVideo}
       initialRelatedVideos={relatedVideos}
       userPlaylists={userPlaylists}
       playlistQueue={playlistQueue}

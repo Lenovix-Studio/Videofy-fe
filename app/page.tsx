@@ -7,25 +7,8 @@ import { Sidebar } from "@/components/sidebar";
 import { VideoCard } from "@/components/VideoCard";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
-
-interface Video {
-  id: string;
-  title: string;
-  thumbnailUrl: string;
-  videoUrl: string;
-  duration: string;
-  createdAt: string;
-}
-
-interface Meta {
-  page: number;
-  limit: number;
-  totalItems: number;
-  totalPages: number;
-  hasNextPage: boolean;
-}
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
+import { Meta, Video } from "@/lib/types";
+import { BACKEND_URL } from "@/lib/constant";
 
 export default function HomePage() {
   const [videos, setVideos] = useState<Video[]>([]);
@@ -52,7 +35,7 @@ export default function HomePage() {
     try {
       const searchParam = search ? `&search=${encodeURIComponent(search)}` : "";
       const response = await fetch(
-        `${API_BASE_URL}/videos?page=${pageNum}&limit=12${searchParam}`,
+        `${BACKEND_URL}/videos?page=${pageNum}&limit=12${searchParam}`,
       );
       if (!response.ok) throw new Error("Gagal mengambil data video");
 

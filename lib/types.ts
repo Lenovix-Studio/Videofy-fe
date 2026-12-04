@@ -1,3 +1,32 @@
+// Others
+interface VideoTagRelation {
+  tag: Tag;
+}
+
+// Homepage
+export interface Video {
+  id: string;
+  title: string;
+  thumbnailUrl: string;
+  videoUrl: string;
+  duration: string;
+  createdAt: string;
+  favorites?: any;
+  tags?: VideoTagRelation[];
+  post: {
+    id: string;
+    videoCount: number;
+    photoCount: number;
+  } | null;
+}
+export interface Meta {
+  page: number;
+  limit: number;
+  totalItems: number;
+  totalPages: number;
+  hasNextPage: boolean;
+}
+
 // Tags Page
 export interface TagItem {
   id: string;
@@ -13,12 +42,47 @@ export interface TagOption {
   slug: string;
   count: number;
 }
+export type SelectedPhoto = {
+  id: string;
+  file: File;
+  previewUrl: string;
+};
+export type SelectedVideo = {
+  id: string;
+  file: File;
+  previewUrl: string;
+};
 
 // Watch Page
 export interface Tag {
   id: string;
   name: string;
   slug: string;
+}
+export interface VideoPhoto {
+  id: string;
+  title: string;
+  photoUrl: string;
+  fileName: string;
+  mimeType: string;
+}
+export interface VideoPostSummary {
+  id: string;
+  videoCount: number;
+  photoCount: number;
+}
+export interface VideoPostVideo {
+  id: string;
+  title: string;
+  thumbnailUrl: string | null;
+  duration: number;
+  position: number;
+}
+export interface VideoPost {
+  id: string;
+  title: string;
+  videos: VideoPostVideo[];
+  photos: VideoPhoto[];
 }
 export interface VideoDetail {
   id: string;
@@ -40,6 +104,8 @@ export interface VideoDetail {
   updatedAt: string;
   isFavorite: boolean;
   tags: Tag[];
+  post: VideoPost | null;
+  photos: VideoPhoto[];
 }
 export interface RelatedVideo {
   id: string;
@@ -63,6 +129,7 @@ export interface HistoryVideo {
   thumbnail: string;
   duration: string;
   watchedAt: string;
+  post: VideoPostSummary | null;
 }
 export interface HistoryGroup {
   group: string;
@@ -82,6 +149,7 @@ export interface VideoFavorite {
   thumbnail: string;
   duration: number;
   date: string;
+  post: VideoPostSummary | null;
 }
 export interface PaginationMeta {
   totalItems: number;

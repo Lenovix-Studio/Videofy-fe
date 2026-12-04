@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { HistoryGroup, Meta } from "@/lib/types";
 import { BACKEND_URL } from "@/lib/constant";
+import { VideoPostBadge } from "@/components/VideoPostBadge";
 
 export default function HistoryPage() {
   const [historyGroups, setHistoryGroups] = useState<HistoryGroup[]>([]);
@@ -182,6 +183,7 @@ export default function HistoryPage() {
                                   <Clock className="h-3 w-3" />
                                   <span>Ditonton: {video.watchedAt}</span>
                                 </div>
+                                <VideoPostBadge post={video.post} />
                               </div>
                             </div>
                           </CardContent>

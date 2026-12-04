@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import {
   Pencil,
   Trash2,
@@ -14,6 +14,7 @@ import {
   Globe,
   Eye,
   Loader2,
+  AlertCircle,
   ListVideo,
   Plus,
 } from "lucide-react";
@@ -83,57 +84,73 @@ export function WatchClientView({
   );
   const [isTheaterMode, setIsTheaterMode] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isMediaReady, setIsMediaReady] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [playlistsState, setPlaylistsState] = useState<any[]>(userPlaylists);
+  const playbackPositionRef = useRef(0);
 
   useEffect(() => {
+    const controller = new AbortController();
     const fetchLastPosition = async () => {
       try {
         const res = await fetch(
           `${BACKEND_URL}/history/video/${videoId}/position`,
+          { signal: controller.signal },
         );
-        if (res.ok) {
-          const data = await res.json();
-          if (data.position && data.position > 0) {
-            setLastPosition(data.position);
-          }
+        if (!res.ok) {
+          throw new Error(`Riwayat video gagal dimuat (${res.status})`);
         }
-      } catch {}
+        const data = await res.json();
+        if (data.position > 0) {
+          setLastPosition(data.position);
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          console.error("Gagal memuat posisi tontonan:", error);
+        }
+      }
     };
-    fetchLastPosition();
+    void fetchLastPosition();
+
+    return () => controller.abort();
   }, [videoId]);
+
+  const savePlaybackPosition = useCallback(
+    (keepalive = false) => {
+      const position = Math.floor(playbackPositionRef.current);
+      if (position <= 0) return;
+
+      void fetch(`${BACKEND_URL}/history/video/${videoId}/position`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ position }),
+        keepalive,
+      })
+        .then((response) => {
+          if (!response.ok) {
+            throw new Error(
+              `Posisi tontonan gagal disimpan (${response.status})`,
+            );
+          }
+        })
+        .catch((error: unknown) => {
+          console.error("Gagal menyimpan posisi tontonan:", error);
+        });
+    },
+    [videoId],
+  );
 
   useEffect(() => {
     if (!isPlaying) return;
-    const interval = setInterval(() => {
-      const video = document.querySelector("video");
-      if (video && video.currentTime > 0) {
-        fetch(`${BACKEND_URL}/history/video/${videoId}/position`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ position: Math.floor(video.currentTime) }),
-        }).catch(() => {});
-      }
-    }, 15000);
+    const interval = setInterval(() => savePlaybackPosition(), 15000);
     return () => clearInterval(interval);
-  }, [isPlaying, videoId]);
+  }, [isPlaying, savePlaybackPosition]);
 
   useEffect(() => {
-    const handleBeforeUnload = () => {
-      const video = document.querySelector("video");
-      if (video && video.currentTime > 0) {
-        navigator.sendBeacon(
-          `${BACKEND_URL}/history/video/${videoId}/position`,
-          new Blob(
-            [JSON.stringify({ position: Math.floor(video.currentTime) })],
-            { type: "application/json" },
-          ),
-        );
-      }
-    };
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [videoId]);
+    const handlePageHide = () => savePlaybackPosition(true);
+    window.addEventListener("pagehide", handlePageHide);
+    return () => window.removeEventListener("pagehide", handlePageHide);
+  }, [savePlaybackPosition]);
 
   useEffect(() => {
     if (status === "COMPLETED" || status === "FAILED") return;
@@ -310,9 +327,22 @@ export function WatchClientView({
           >
             {/* Custom Media Player */}
             <div className="relative aspect-video overflow-hidden rounded-2xl bg-black shadow-lg">
-              {status !== "COMPLETED" && (
-                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/80 text-white p-4">
-                  <Loader2 className="h-8 w-8 animate-spin text-primary mb-2" />
+              {status === "FAILED" ? (
+                <div
+                  className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[#111615]/95 p-6 text-center text-white"
+                  role="alert"
+                >
+                  <AlertCircle className="h-9 w-9 text-[#E6B45B]" />
+                  <div>
+                    <p className="font-semibold">Video gagal diproses</p>
+                    <p className="mt-1 text-sm text-white/65">
+                      Coba unggah ulang file video ini.
+                    </p>
+                  </div>
+                </div>
+              ) : status !== "COMPLETED" && !isMediaReady ? (
+                <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/80 p-4 text-white">
+                  <Loader2 className="mb-2 h-8 w-8 animate-spin text-[#E6B45B] motion-reduce:animate-none" />
                   <p className="text-sm font-semibold">
                     Video sedang diproses ({status})...
                   </p>
@@ -320,13 +350,21 @@ export function WatchClientView({
                     Halaman akan diperbarui otomatis setelah selesai.
                   </p>
                 </div>
-              )}
+              ) : null}
               <CustomMediaPlayer
+                key={currentVideo.id}
                 src={getMediaUrl(currentVideo.videoUrl)}
                 poster={getMediaUrl(currentVideo.thumbnailUrl)}
                 startTime={lastPosition ?? undefined}
                 onPlay={() => setIsPlaying(true)}
-                onPause={() => setIsPlaying(false)}
+                onPause={() => {
+                  setIsPlaying(false);
+                  savePlaybackPosition();
+                }}
+                onTimeUpdate={(time) => {
+                  playbackPositionRef.current = time;
+                }}
+                onReady={() => setIsMediaReady(true)}
               />
             </div>
 
@@ -572,6 +610,28 @@ export function WatchClientView({
                     {currentVideo.description || "Tidak ada deskripsi video."}
                   </p>
                 </div>
+                {currentVideo.photos?.length > 0 && (
+                  <div className="space-y-2 pt-1">
+                    <h2 className="text-sm font-semibold">Foto tambahan</h2>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      {currentVideo.photos.map((photo) => (
+                        <a
+                          key={photo.id}
+                          href={getMediaUrl(photo.photoUrl)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="overflow-hidden rounded-lg border"
+                        >
+                          <img
+                            src={getMediaUrl(photo.photoUrl)}
+                            alt={photo.title}
+                            className="aspect-video w-full object-cover transition-transform hover:scale-105"
+                          />
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <CommentSection videoId={videoId} />
               </CardContent>
             </Card>
@@ -621,6 +681,48 @@ export function WatchClientView({
                 </div>
               </div>
             ) : null}
+
+            {currentVideo.post && currentVideo.post.videos.length > 1 && (
+              <div className="rounded-xl border bg-muted/30 p-4">
+                <h2 className="text-sm font-semibold tracking-tight">
+                  Video dalam post ini
+                </h2>
+                <p className="mb-3 text-xs text-muted-foreground">
+                  {currentVideo.post.title}
+                </p>
+                <div className="flex max-h-96 flex-col gap-2 overflow-y-auto pr-2">
+                  {currentVideo.post.videos.map((postVideo, index) => {
+                    const isCurrent = postVideo.id === videoId;
+
+                    return (
+                      <Link
+                        key={postVideo.id}
+                        href={`/watch/${postVideo.id}`}
+                        className={`group flex gap-3 rounded-lg p-2 transition ${isCurrent ? "bg-primary/10" : "hover:bg-muted/50"}`}
+                      >
+                        <div className="relative aspect-video w-24 shrink-0 overflow-hidden rounded bg-muted">
+                          <img
+                            src={getMediaUrl(postVideo.thumbnailUrl || "")}
+                            alt={postVideo.title}
+                            className="h-full w-full object-cover"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <h3
+                            className={`line-clamp-2 text-xs font-semibold leading-snug ${isCurrent ? "text-primary" : ""}`}
+                          >
+                            {index + 1}. {postVideo.title}
+                          </h3>
+                          <p className="mt-1 text-[10px] text-muted-foreground">
+                            {formatDuration(postVideo.duration)}
+                          </p>
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <h2 className="text-lg font-semibold tracking-tight">
               Related Videos

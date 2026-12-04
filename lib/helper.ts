@@ -1,3 +1,5 @@
+import { BACKEND_URL } from "./constant";
+
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 
 export const getMediaUrl = (path: string): string => {
@@ -50,3 +52,30 @@ export const formatRelativeTime = (dateString: string): string => {
   if (diffInDays < 7) return `${diffInDays} hari lalu`;
   return formatDate(dateString);
 };
+
+export const formatTime = (time: number) => {
+  if (!Number.isFinite(time) || time < 0) return "--:--";
+  const hours = Math.floor(time / 3600);
+  const minutes = Math.floor((time % 3600) / 60);
+  const seconds = Math.floor(time % 60);
+
+  return hours > 0
+    ? `${hours}:${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`
+    : `${minutes}:${seconds.toString().padStart(2, "0")}`;
+};
+
+export const formatDurationFromSeconds = (totalSecondsStr: string | number) => {
+  const totalSeconds = Number(totalSecondsStr) || 0;
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  const paddedSeconds = seconds < 10 ? `0${seconds}` : seconds;
+  return `${minutes}:${paddedSeconds}`;
+};
+
+export function getFullMediaUrl(path: string) {
+  if (!path) return "";
+  if (path.startsWith("http://") || path.startsWith("https://")) {
+    return path;
+  }
+  return `${BACKEND_URL}${path.startsWith("/") ? "" : "/"}${path}`;
+}
