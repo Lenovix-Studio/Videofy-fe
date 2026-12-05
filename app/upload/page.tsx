@@ -53,10 +53,16 @@ export default function UploadPage() {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [isSuccess, setIsSuccess] = useState(false);
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  const [tagInput, setTagInput] = useState("");
+  const [videoTagInputs, setVideoTagInputs] = useState<Record<string, string>>(
+    {},
+  );
+  const [activeTagVideoId, setActiveTagVideoId] = useState<string | null>(null);
   const [availableTags, setAvailableTags] = useState<TagOption[]>([]);
   const [isFetchingTags, setIsFetchingTags] = useState(false);
+
+  const tagInput = activeTagVideoId
+    ? (videoTagInputs[activeTagVideoId] ?? "")
+    : "";
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const thumbInputRef = useRef<HTMLInputElement>(null);
@@ -112,8 +118,10 @@ export default function UploadPage() {
 
   const handleAddVideoFiles = (files: FileList | File[]) => {
     const candidates = Array.from(files);
-    const videoFiles = candidates.filter((file) =>
-      file.type.startsWith("video/"),
+    const videoFiles = candidates.filter(
+      (file) =>
+        file.type.startsWith("video/") ||
+        file.name.toLowerCase().endsWith(".ts"),
     );
 
     if (videoFiles.length !== candidates.length) {
@@ -129,6 +137,7 @@ export default function UploadPage() {
       id: crypto.randomUUID(),
       file,
       previewUrl: URL.createObjectURL(file),
+      tags: [],
     }));
     setSelectedVideos((previous) => [...previous, ...newVideos]);
   };
@@ -141,6 +150,12 @@ export default function UploadPage() {
     setSelectedVideos((previous) =>
       previous.filter((item) => item.id !== videoId),
     );
+    setVideoTagInputs((previous) => {
+      const next = { ...previous };
+      delete next[videoId];
+      return next;
+    });
+    if (activeTagVideoId === videoId) setActiveTagVideoId(null);
   };
 
   const handleAddPhotos = (files: FileList | null) => {
@@ -204,50 +219,78 @@ export default function UploadPage() {
       return;
     }
 
-    if (tagInput.trim()) {
-      addTags([tagInput]);
+    if (activeTagVideoId && tagInput.trim()) {
+      addVideoTags(activeTagVideoId, [tagInput]);
     }
 
     setShowConfirmDialog(true);
   };
 
-  const addTags = (tagsToAdd: string[]) => {
-    setSelectedTags((prev) => {
-      const updated = [...prev];
-      tagsToAdd.forEach((raw) => {
-        const cleaned = raw.trim();
-        if (
-          cleaned &&
-          !updated.some((t) => t.toLowerCase() === cleaned.toLowerCase())
-        ) {
-          updated.push(cleaned);
-        }
-      });
-      return updated;
-    });
-    setTagInput("");
+  const addVideoTags = (videoId: string, values: string[]) => {
+    const tagsToAdd = values
+      .flatMap((value) => value.split(/,|\n/))
+      .map((tag) => tag.trim())
+      .filter(Boolean);
+
+    setSelectedVideos((previous) =>
+      previous.map((video) => {
+        if (video.id !== videoId) return video;
+
+        const tags = [...video.tags];
+        tagsToAdd.forEach((tag) => {
+          if (
+            !tags.some((current) => current.toLowerCase() === tag.toLowerCase())
+          ) {
+            tags.push(tag);
+          }
+        });
+        return { ...video, tags };
+      }),
+    );
+    setVideoTagInputs((previous) => ({ ...previous, [videoId]: "" }));
   };
 
-  const handlePaste = (e: ClipboardEvent<HTMLInputElement>) => {
+  const removeVideoTag = (videoId: string, tagToRemove: string) => {
+    setSelectedVideos((previous) =>
+      previous.map((video) =>
+        video.id === videoId
+          ? {
+              ...video,
+              tags: video.tags.filter((tag) => tag !== tagToRemove),
+            }
+          : video,
+      ),
+    );
+  };
+
+  const handleVideoTagPaste = (
+    videoId: string,
+    e: ClipboardEvent<HTMLInputElement>,
+  ) => {
     const pastedText = e.clipboardData.getData("text");
     if (pastedText.includes(",") || pastedText.includes("\n")) {
       e.preventDefault();
-      const tagsArray = pastedText.split(/,|\n/);
-      addTags(tagsArray);
+      addVideoTags(videoId, [pastedText]);
     }
   };
 
-  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+  const handleVideoTagKeyDown = (
+    videoId: string,
+    e: KeyboardEvent<HTMLInputElement>,
+  ) => {
     if (e.key === "Enter" || e.key === ",") {
       e.preventDefault();
-      addTags([tagInput]);
-    } else if (e.key === "Backspace" && !tagInput && selectedTags.length > 0) {
-      setSelectedTags((prev) => prev.slice(0, -1));
+      addVideoTags(videoId, [videoTagInputs[videoId] ?? ""]);
+    } else if (
+      e.key === "Backspace" &&
+      !(videoTagInputs[videoId] ?? "") &&
+      selectedVideos.find((video) => video.id === videoId)?.tags.length
+    ) {
+      const video = selectedVideos.find((item) => item.id === videoId);
+      if (video?.tags.length) {
+        removeVideoTag(videoId, video.tags[video.tags.length - 1]);
+      }
     }
-  };
-
-  const removeTag = (tagToRemove: string) => {
-    setSelectedTags((prev) => prev.filter((t) => t !== tagToRemove));
   };
 
   // Eksekusi API Upload Video
@@ -256,23 +299,14 @@ export default function UploadPage() {
     setIsUploading(true);
     setUploadProgress(0);
 
-    const tagsToSend = [...selectedTags];
-    if (
-      tagInput.trim() &&
-      !tagsToSend.some(
-        (tag) => tag.toLowerCase() === tagInput.trim().toLowerCase(),
-      )
-    ) {
-      tagsToSend.push(tagInput.trim());
-    }
-
     const formData = new FormData();
     formData.append("title", title.trim());
     if (description) formData.append("description", description);
     if (source) formData.append("source", source);
-    if (tagsToSend.length > 0) {
-      formData.append("tagIds", tagsToSend.join(","));
-    }
+    formData.append(
+      "videoTags",
+      JSON.stringify(selectedVideos.map((video) => video.tags)),
+    );
     selectedVideos.forEach((video) => formData.append("video", video.file));
     if (thumbnailFile) {
       selectedVideos.forEach(() => formData.append("thumbnail", thumbnailFile));
@@ -319,8 +353,8 @@ export default function UploadPage() {
                 <CheckCircle2 className="h-4 w-4" />
               </div>
               <p className="text-sm font-medium">
-                Post berisi {selectedVideos.length} video berhasil diunggah!
-                Memuat ulang...
+                Post berisi {selectedVideos.length} video berhasil diunggah.
+                Membuka beranda...
               </p>
             </div>
             <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
@@ -346,13 +380,6 @@ export default function UploadPage() {
       toast.error(detail);
     }
   };
-
-  const unselectedAvailableTags = availableTags.filter(
-    (tag) =>
-      !selectedTags.some(
-        (selected) => selected.toLowerCase() === tag.name.toLowerCase(),
-      ),
-  );
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -410,8 +437,8 @@ export default function UploadPage() {
                 required
               />
               <p className="text-xs text-muted-foreground">
-                Judul, deskripsi, sumber, dan tag ini berlaku untuk semua video
-                yang dipilih.
+                Judul, deskripsi, dan sumber berlaku untuk semua video. Tag
+                diatur untuk setiap video di bawah.
               </p>
             </div>
 
@@ -447,80 +474,6 @@ export default function UploadPage() {
                 onChange={(e) => setSource(e.target.value)}
                 disabled={isUploading}
               />
-            </div>
-
-            {/* Tags Section (Full Width) */}
-            <div className="space-y-2.5 pt-1">
-              <Label
-                htmlFor="tags"
-                className="text-sm font-medium flex items-center gap-1.5"
-              >
-                <Tag className="h-4 w-4 text-muted-foreground" /> Tag
-              </Label>
-
-              <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-input bg-background p-2 transition-all focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 min-h-10.5">
-                {selectedTags.map((tag) => (
-                  <Badge
-                    key={tag}
-                    variant="secondary"
-                    className="flex items-center gap-1 pl-2.5 pr-1 py-1 text-xs font-normal"
-                  >
-                    {tag}
-                    <button
-                      type="button"
-                      onClick={() => removeTag(tag)}
-                      disabled={isUploading}
-                      className="rounded-full p-0.5 hover:bg-muted-foreground/20 transition-colors"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </Badge>
-                ))}
-
-                <div className="flex-1 flex items-center min-w-40">
-                  <Input
-                    id="tags"
-                    type="text"
-                    placeholder={
-                      selectedTags.length === 0
-                        ? "Cari atau paste tag (pisahkan koma)..."
-                        : "Tambah tag..."
-                    }
-                    value={tagInput}
-                    onChange={(e) => setTagInput(e.target.value)}
-                    onKeyDown={handleKeyDown}
-                    onPaste={handlePaste}
-                    disabled={isUploading}
-                    className="border-0 p-0 h-6 text-sm focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none w-full bg-transparent placeholder:text-muted-foreground"
-                  />
-                  {isFetchingTags && (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground ml-1 shrink-0" />
-                  )}
-                </div>
-              </div>
-
-              {unselectedAvailableTags.length > 0 && (
-                <div className="space-y-1.5 pt-1">
-                  <span className="text-xs text-muted-foreground">
-                    {tagInput ? "Hasil pencarian tag:" : "Tag populer:"}
-                  </span>
-                  <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1">
-                    {unselectedAvailableTags.map((tag) => (
-                      <Badge
-                        key={tag.id}
-                        variant="outline"
-                        className="cursor-pointer hover:bg-accent hover:text-accent-foreground transition-colors text-xs py-1 px-2.5 flex items-center gap-1.5 font-normal"
-                        onClick={() => !isUploading && addTags([tag.name])}
-                      >
-                        <span>+ {tag.name}</span>
-                        <span className="text-[10px] opacity-70 bg-muted px-1.5 py-0.2 rounded text-muted-foreground">
-                          {tag.count}
-                        </span>
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
           </div>
 
@@ -634,7 +587,7 @@ export default function UploadPage() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="video/*"
+                accept="video/*,.ts"
                 multiple
                 onChange={handleFileSelect}
                 onClick={(event) => event.stopPropagation()}
@@ -648,7 +601,8 @@ export default function UploadPage() {
               </h3>
               <p className="mt-1 text-xs text-muted-foreground max-w-xs">
                 Pilih video sebanyak yang diperlukan. Urutan di bawah ini
-                menjadi urutan playlist.
+                menjadi urutan playlist. File MPEG-TS (.ts) akan dikonversi ke
+                MP4.
               </p>
               <Button
                 variant="secondary"
@@ -673,56 +627,184 @@ export default function UploadPage() {
               </div>
             )}
 
-            {selectedVideos.map((video, index) => (
-              <Card
-                key={video.id}
-                className="relative overflow-hidden border bg-card/80 shadow-sm"
+            {selectedVideos.length > 0 && (
+              <div
+                aria-label="Video dalam post"
+                className="max-h-180 space-y-3 overflow-y-auto overscroll-contain pr-2"
               >
-                <CardContent className="p-3 sm:p-4">
-                  <div className="flex flex-col gap-4 sm:flex-row">
-                    <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black sm:w-64">
-                      <video
-                        src={video.previewUrl}
-                        controls
-                        className="h-full w-full object-contain"
-                      />
-                      <span className="absolute left-2 top-2 rounded bg-black/70 px-2 py-1 text-xs font-medium text-white">
-                        Video {index + 1}
-                      </span>
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 space-y-1">
-                          <h4
-                            className="truncate text-sm font-semibold"
-                            title={video.file.name}
-                          >
-                            {video.file.name}
-                          </h4>
-                          <p className="text-xs text-muted-foreground">
-                            {(video.file.size / (1024 * 1024)).toFixed(2)} MB
-                          </p>
+                {selectedVideos.map((video, index) => {
+                  const videoTagInput = videoTagInputs[video.id] ?? "";
+                  const unselectedAvailableTags = availableTags.filter(
+                    (tag) =>
+                      !video.tags.some(
+                        (selected) =>
+                          selected.toLowerCase() === tag.name.toLowerCase(),
+                      ),
+                  );
+
+                  return (
+                    <Card
+                      key={video.id}
+                      className="relative overflow-hidden border bg-card/80 shadow-sm"
+                    >
+                      <CardContent className="p-3 sm:p-4">
+                        <div className="flex flex-col gap-4 sm:flex-row">
+                          <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black sm:w-64 sm:shrink-0">
+                            {video.file.name.toLowerCase().endsWith(".ts") ? (
+                              <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center text-white">
+                                <FileVideo className="h-7 w-7 text-primary" />
+                                <span className="text-xs text-white/75">
+                                  Pratinjau tersedia setelah konversi MP4
+                                </span>
+                              </div>
+                            ) : (
+                              <video
+                                src={video.previewUrl}
+                                controls
+                                className="h-full w-full object-contain"
+                              />
+                            )}
+                            <span className="absolute left-2 top-2 rounded bg-black/70 px-2 py-1 text-xs font-medium text-white">
+                              Video {index + 1}
+                            </span>
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-3">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0 space-y-1">
+                                <h4
+                                  className="truncate text-sm font-semibold"
+                                  title={video.file.name}
+                                >
+                                  {video.file.name}
+                                </h4>
+                                <p className="text-xs text-muted-foreground">
+                                  {(video.file.size / (1024 * 1024)).toFixed(2)}{" "}
+                                  MB
+                                </p>
+                              </div>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => handleRemoveVideo(video.id)}
+                                disabled={isUploading}
+                                className="h-8 w-8 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                                title="Hapus Video"
+                              >
+                                <X className="h-4 w-4" />
+                              </Button>
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                              Urutan playlist: {index + 1}
+                            </p>
+
+                            <div className="space-y-2 border-t pt-3">
+                              <Label
+                                htmlFor={`video-tags-${video.id}`}
+                                className="flex items-center gap-1.5 text-xs font-medium"
+                              >
+                                <Tag className="h-3.5 w-3.5 text-muted-foreground" />
+                                Tag untuk video ini
+                              </Label>
+                              <div className="flex min-h-10 flex-wrap items-center gap-1.5 rounded-md border border-input bg-background p-2 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
+                                {video.tags.map((tag) => (
+                                  <Badge
+                                    key={tag}
+                                    variant="secondary"
+                                    className="flex items-center gap-1 pl-2.5 pr-1 py-1 text-xs font-normal"
+                                  >
+                                    {tag}
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        removeVideoTag(video.id, tag)
+                                      }
+                                      disabled={isUploading}
+                                      aria-label={`Hapus tag ${tag}`}
+                                      className="rounded-full p-0.5 transition-colors hover:bg-muted-foreground/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    >
+                                      <X className="h-3 w-3" />
+                                    </button>
+                                  </Badge>
+                                ))}
+                                <div className="flex min-w-32 flex-1 items-center">
+                                  <Input
+                                    id={`video-tags-${video.id}`}
+                                    type="text"
+                                    placeholder={
+                                      video.tags.length === 0
+                                        ? "Cari atau tambah tag..."
+                                        : "Tambah tag..."
+                                    }
+                                    value={videoTagInput}
+                                    onFocus={() =>
+                                      setActiveTagVideoId(video.id)
+                                    }
+                                    onChange={(event) =>
+                                      setVideoTagInputs((previous) => ({
+                                        ...previous,
+                                        [video.id]: event.target.value,
+                                      }))
+                                    }
+                                    onKeyDown={(event) =>
+                                      handleVideoTagKeyDown(video.id, event)
+                                    }
+                                    onPaste={(event) =>
+                                      handleVideoTagPaste(video.id, event)
+                                    }
+                                    disabled={isUploading}
+                                    className="h-6 border-0 bg-transparent p-0 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+                                  />
+                                  {activeTagVideoId === video.id &&
+                                    isFetchingTags && (
+                                      <Loader2 className="ml-1 h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" />
+                                    )}
+                                </div>
+                              </div>
+
+                              {activeTagVideoId === video.id &&
+                                unselectedAvailableTags.length > 0 && (
+                                  <div className="space-y-1.5">
+                                    <span className="text-xs text-muted-foreground">
+                                      {videoTagInput
+                                        ? "Hasil pencarian tag:"
+                                        : "Tag populer:"}
+                                    </span>
+                                    <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto pr-1">
+                                      {unselectedAvailableTags.map((tag) => (
+                                        <button
+                                          key={tag.id}
+                                          type="button"
+                                          onClick={() =>
+                                            !isUploading &&
+                                            addVideoTags(video.id, [tag.name])
+                                          }
+                                          disabled={isUploading}
+                                          className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                        >
+                                          <Badge
+                                            variant="outline"
+                                            className="cursor-pointer gap-1.5 px-2.5 py-1 text-xs font-normal transition-colors hover:bg-accent hover:text-accent-foreground"
+                                          >
+                                            <span>+ {tag.name}</span>
+                                            <span className="rounded bg-muted px-1.5 text-[10px] text-muted-foreground opacity-70">
+                                              {tag.count}
+                                            </span>
+                                          </Badge>
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+                            </div>
+                          </div>
                         </div>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleRemoveVideo(video.id)}
-                          disabled={isUploading}
-                          className="h-8 w-8 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                          title="Hapus Video"
-                        >
-                          <X className="h-4 w-4" />
-                        </Button>
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        Urutan playlist: {index + 1}
-                      </p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
 
             <Card className="border bg-card/60">
               <CardContent className="space-y-3 p-4">
@@ -761,36 +843,38 @@ export default function UploadPage() {
                   </Button>
                 </div>
                 {selectedPhotos.length > 0 && (
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    {selectedPhotos.map((photo) => (
-                      <div
-                        key={photo.id}
-                        className="relative overflow-hidden rounded-lg border"
-                      >
-                        <img
-                          src={photo.previewUrl}
-                          alt={photo.file.name}
-                          className="aspect-video w-full object-cover"
-                        />
-                        <p
-                          className="truncate px-2 py-1 text-xs"
-                          title={photo.file.name}
+                  <div className="max-h-118 overflow-y-auto overscroll-contain pr-1 sm:max-h-58">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      {selectedPhotos.map((photo) => (
+                        <div
+                          key={photo.id}
+                          className="relative h-28 overflow-hidden rounded-lg border"
                         >
-                          {photo.file.name}
-                        </p>
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          size="icon"
-                          onClick={() => handleRemovePhoto(photo.id)}
-                          disabled={isUploading}
-                          className="absolute right-1 top-1 h-7 w-7"
-                          title="Hapus foto"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    ))}
+                          <img
+                            src={photo.previewUrl}
+                            alt={photo.file.name}
+                            className="h-21 w-full object-cover"
+                          />
+                          <p
+                            className="truncate px-2 py-1 text-xs"
+                            title={photo.file.name}
+                          >
+                            {photo.file.name}
+                          </p>
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="icon"
+                            onClick={() => handleRemovePhoto(photo.id)}
+                            disabled={isUploading}
+                            className="absolute right-1 top-1 h-7 w-7"
+                            title="Hapus foto"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </CardContent>

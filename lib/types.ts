@@ -2,6 +2,12 @@
 interface VideoTagRelation {
   tag: Tag;
 }
+export type TranscodingVideo = {
+  id: string;
+  title: string;
+  fileName: string;
+  transcodeStatus: "QUEUED" | "PROCESSING";
+};
 
 // Homepage
 export interface Video {
@@ -51,6 +57,7 @@ export type SelectedVideo = {
   id: string;
   file: File;
   previewUrl: string;
+  tags: string[];
 };
 
 // Watch Page

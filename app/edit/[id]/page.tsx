@@ -161,9 +161,13 @@ export default function EditVideoPage() {
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) handleSetVideoFile(file);
+    e.currentTarget.value = "";
   };
 
   const handleSetVideoFile = (file: File) => {
+    if (videoPreview && videoPreview !== existingVideoUrl) {
+      URL.revokeObjectURL(videoPreview);
+    }
     setSelectedFile(file);
     setVideoPreview(URL.createObjectURL(file));
     if (!title) {
@@ -285,9 +289,9 @@ export default function EditVideoPage() {
       xhr.onreadystatechange = () => {
         if (xhr.readyState === XMLHttpRequest.DONE) {
           setIsUploading(false);
-          setIsSuccess(true);
 
           if (xhr.status >= 200 && xhr.status < 300) {
+            setIsSuccess(true);
             const DURATION = 2000;
 
             toast.custom(
@@ -612,6 +616,15 @@ export default function EditVideoPage() {
               File Video <span className="text-destructive">*</span>
             </Label>
 
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="video/*"
+              onChange={handleFileSelect}
+              className="hidden"
+              disabled={isUploading}
+            />
+
             {!selectedFile && !existingVideoUrl ? (
               <div
                 onDragOver={handleDragOver}
@@ -624,13 +637,6 @@ export default function EditVideoPage() {
                     : "border-muted-foreground/25 hover:border-primary/50 hover:bg-muted/30"
                 }`}
               >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="video/*"
-                  onChange={handleFileSelect}
-                  className="hidden"
-                />
                 <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary group-hover:scale-110 transition-transform">
                   <Upload className="h-7 w-7" />
                 </div>
@@ -708,17 +714,32 @@ export default function EditVideoPage() {
                         </div>
                       </div>
 
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={handleRemoveFile}
-                        disabled={isUploading}
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0"
-                        title="Hapus Video"
-                      >
-                        <X className="h-4 w-4" />
-                      </Button>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => fileInputRef.current?.click()}
+                          disabled={isUploading}
+                        >
+                          <Upload className="mr-2 h-4 w-4" />
+                          {selectedFile ? "Pilih file lain" : "Ganti video"}
+                        </Button>
+                        {selectedFile && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={handleRemoveFile}
+                            disabled={isUploading}
+                            className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                            title="Batalkan penggantian video"
+                            aria-label="Batalkan penggantian video"
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </div>
                     </div>
 
                     {isUploading ? (

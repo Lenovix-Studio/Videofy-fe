@@ -12,7 +12,6 @@ import { BACKEND_URL } from "@/lib/constant";
 
 export default function HomePage() {
   const [videos, setVideos] = useState<Video[]>([]);
-  const [page, setPage] = useState(1);
   const [hasNextPage, setHasNextPage] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
@@ -20,6 +19,7 @@ export default function HomePage() {
   const [debouncedQuery, setDebouncedQuery] = useState<string>("");
 
   const observerTarget = useRef<HTMLDivElement | null>(null);
+  const pageRef = useRef(1);
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -36,6 +36,7 @@ export default function HomePage() {
       const searchParam = search ? `&search=${encodeURIComponent(search)}` : "";
       const response = await fetch(
         `${BACKEND_URL}/videos?page=${pageNum}&limit=12${searchParam}`,
+        { cache: "no-store" },
       );
       if (!response.ok) throw new Error("Gagal mengambil data video");
 
@@ -55,8 +56,10 @@ export default function HomePage() {
       });
 
       setHasNextPage(meta.hasNextPage);
-    } catch (error: any) {
-      toast.error("Fetch Error: " + (error.message || error));
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : "Gagal mengambil data video";
+      toast.error("Fetch Error: " + message);
     } finally {
       setIsLoading(false);
       setIsInitialLoading(false);
@@ -64,8 +67,11 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    setPage(1);
-    fetchVideos(1, debouncedQuery);
+    pageRef.current = 1;
+    const fetchId = window.setTimeout(() => {
+      void fetchVideos(1, debouncedQuery);
+    }, 0);
+    return () => window.clearTimeout(fetchId);
   }, [debouncedQuery, fetchVideos]);
 
   // Trigger infinite scroll
@@ -76,11 +82,9 @@ export default function HomePage() {
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0].isIntersecting && hasNextPage && !isLoading) {
-          setPage((prevPage) => {
-            const nextPage = prevPage + 1;
-            fetchVideos(nextPage, debouncedQuery);
-            return nextPage;
-          });
+          const nextPage = pageRef.current + 1;
+          pageRef.current = nextPage;
+          fetchVideos(nextPage, debouncedQuery);
         }
       },
       { threshold: 0.1 },

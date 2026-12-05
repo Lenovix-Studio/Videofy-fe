@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   Settings,
@@ -10,6 +10,9 @@ import {
   History,
   AlertTriangle,
   Loader2,
+  FileVideo,
+  RefreshCw,
+  Clock3,
 } from "lucide-react";
 import {
   Card,
@@ -33,11 +36,54 @@ import {
 import { Header } from "@/components/header";
 import { Sidebar } from "@/components/sidebar";
 import { BACKEND_URL } from "@/lib/constant";
+import { TranscodingVideo } from "@/lib/types";
 
 export default function SettingsPage() {
   const [isResetting, setIsResetting] = useState(false);
   const [isDeletingFavorites, setIsDeletingFavorites] = useState(false);
   const [isDeletingHistory, setIsDeletingHistory] = useState(false);
+  const [transcodingVideos, setTranscodingVideos] = useState<
+    TranscodingVideo[]
+  >([]);
+  const [isLoadingTranscodes, setIsLoadingTranscodes] = useState(true);
+  const [transcodeError, setTranscodeError] = useState<string | null>(null);
+
+  const loadTranscodingVideos = useCallback(async () => {
+    try {
+      const response = await fetch(`${BACKEND_URL}/videos/transcoding`, {
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        throw new Error("Gagal memuat daftar konversi video.");
+      }
+
+      const videos = (await response.json()) as TranscodingVideo[];
+      setTranscodingVideos(videos);
+      setTranscodeError(null);
+    } catch (error) {
+      setTranscodeError(
+        error instanceof Error
+          ? error.message
+          : "Gagal memuat daftar konversi video.",
+      );
+    } finally {
+      setIsLoadingTranscodes(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const initialLoadId = window.setTimeout(() => {
+      void loadTranscodingVideos();
+    }, 0);
+    const intervalId = window.setInterval(() => {
+      void loadTranscodingVideos();
+    }, 5000);
+
+    return () => {
+      window.clearTimeout(initialLoadId);
+      window.clearInterval(intervalId);
+    };
+  }, [loadTranscodingVideos]);
 
   const handleClearFavorites = async () => {
     try {
@@ -132,6 +178,95 @@ export default function SettingsPage() {
       <main className="lg:pl-52 pt-20 pb-12 px-4 lg:px-8">
         <div className="mx-auto max-w-4xl space-y-8">
           <div className="space-y-6">
+            <Card>
+              <CardHeader>
+                <div className="flex items-start justify-between gap-4">
+                  <div className="space-y-1">
+                    <CardTitle className="flex items-center gap-2 text-lg">
+                      <FileVideo className="h-5 w-5 text-primary" />
+                      Video yang sedang dikonversi
+                    </CardTitle>
+                    <CardDescription>
+                      Status diperbarui otomatis setiap beberapa detik.
+                    </CardDescription>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    onClick={() => void loadTranscodingVideos()}
+                    aria-label="Muat ulang status konversi"
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {isLoadingTranscodes ? (
+                  <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Memuat status konversi...
+                  </div>
+                ) : transcodeError ? (
+                  <div
+                    className="flex flex-col items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4 sm:flex-row sm:items-center sm:justify-between"
+                    role="alert"
+                  >
+                    <p className="text-sm text-destructive">{transcodeError}</p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void loadTranscodingVideos()}
+                    >
+                      Coba lagi
+                    </Button>
+                  </div>
+                ) : transcodingVideos.length === 0 ? (
+                  <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+                    Tidak ada video yang sedang menunggu atau menjalani
+                    konversi.
+                  </p>
+                ) : (
+                  <div
+                    className="divide-y rounded-lg border"
+                    aria-live="polite"
+                  >
+                    {transcodingVideos.map((video) => (
+                      <div
+                        key={video.id}
+                        className="flex items-center justify-between gap-4 p-3 sm:p-4"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <FileVideo className="h-4 w-4 shrink-0 text-muted-foreground" />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium">
+                              {video.title}
+                            </p>
+                            <p className="truncate text-xs text-muted-foreground">
+                              {video.fileName}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                          {video.transcodeStatus === "PROCESSING" ? (
+                            <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                          ) : (
+                            <Clock3 className="h-4 w-4 text-amber-500" />
+                          )}
+                          <span>
+                            {video.transcodeStatus === "PROCESSING"
+                              ? "Sedang dikonversi"
+                              : "Menunggu giliran"}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
             {/* Card Hapus Data Spesifik */}
             <Card>
               <CardHeader>
