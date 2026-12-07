@@ -1,25 +1,51 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
-import { Loader2, Search } from "lucide-react";
+import { Suspense, useState, useEffect, useCallback } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Search } from "lucide-react";
 import { Header } from "@/components/header";
 import { Sidebar } from "@/components/sidebar";
 import { VideoCard } from "@/components/VideoCard";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { Meta, Video } from "@/lib/types";
 import { BACKEND_URL } from "@/lib/constant";
 
-export default function HomePage() {
+function HomePageContent() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [videos, setVideos] = useState<Video[]>([]);
-  const [hasNextPage, setHasNextPage] = useState(true);
+  const [totalPages, setTotalPages] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [debouncedQuery, setDebouncedQuery] = useState<string>("");
 
-  const observerTarget = useRef<HTMLDivElement | null>(null);
-  const pageRef = useRef(1);
+  const requestedPage = Number(searchParams.get("page"));
+  const currentPage =
+    Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+
+  const updatePage = useCallback(
+    (page: number, replace = false) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (page === 1) {
+        params.delete("page");
+      } else {
+        params.set("page", page.toString());
+      }
+
+      const query = params.toString();
+      const url = query ? `${pathname}?${query}` : pathname;
+      if (replace) {
+        router.replace(url, { scroll: true });
+      } else {
+        router.push(url, { scroll: true });
+      }
+    },
+    [pathname, router, searchParams],
+  );
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -30,72 +56,52 @@ export default function HomePage() {
   }, [searchQuery]);
 
   // Fetch API Get All video
-  const fetchVideos = useCallback(async (pageNum: number, search: string) => {
-    setIsLoading(true);
-    try {
-      const searchParam = search ? `&search=${encodeURIComponent(search)}` : "";
-      const response = await fetch(
-        `${BACKEND_URL}/videos?page=${pageNum}&limit=12${searchParam}`,
-        { cache: "no-store" },
-      );
-      if (!response.ok) throw new Error("Gagal mengambil data video");
-
-      const result = await response.json();
-      const newVideos: Video[] = result.data;
-      const meta: Meta = result.meta;
-
-      setVideos((prev) => {
-        if (pageNum === 1) return newVideos;
-
-        const existingIds = new Set(prev.map((video) => video.id));
-        const uniqueNewVideos = newVideos.filter(
-          (video) => !existingIds.has(video.id),
+  const fetchVideos = useCallback(
+    async (pageNum: number, search: string, signal: AbortSignal) => {
+      setIsLoading(true);
+      try {
+        const searchParam = search
+          ? `&search=${encodeURIComponent(search)}`
+          : "";
+        const response = await fetch(
+          `${BACKEND_URL}/videos?page=${pageNum}&limit=12${searchParam}`,
+          { cache: "no-store", signal },
         );
+        if (!response.ok) throw new Error("Gagal mengambil data video");
 
-        return [...prev, ...uniqueNewVideos];
-      });
-
-      setHasNextPage(meta.hasNextPage);
-    } catch (error: unknown) {
-      const message =
-        error instanceof Error ? error.message : "Gagal mengambil data video";
-      toast.error("Fetch Error: " + message);
-    } finally {
-      setIsLoading(false);
-      setIsInitialLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    pageRef.current = 1;
-    const fetchId = window.setTimeout(() => {
-      void fetchVideos(1, debouncedQuery);
-    }, 0);
-    return () => window.clearTimeout(fetchId);
-  }, [debouncedQuery, fetchVideos]);
-
-  // Trigger infinite scroll
-  useEffect(() => {
-    const target = observerTarget.current;
-    if (!target) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting && hasNextPage && !isLoading) {
-          const nextPage = pageRef.current + 1;
-          pageRef.current = nextPage;
-          fetchVideos(nextPage, debouncedQuery);
+        const result: { data: Video[]; meta: Meta } = await response.json();
+        setTotalPages(result.meta.totalPages);
+        if (pageNum > Math.max(result.meta.totalPages, 1)) {
+          updatePage(Math.max(result.meta.totalPages, 1), true);
+          return;
         }
-      },
-      { threshold: 0.1 },
-    );
+        setVideos(result.data);
+      } catch (error: unknown) {
+        if (signal.aborted) return;
+        const message =
+          error instanceof Error ? error.message : "Gagal mengambil data video";
+        toast.error("Fetch Error: " + message);
+      } finally {
+        if (!signal.aborted) {
+          setIsLoading(false);
+          setIsInitialLoading(false);
+        }
+      }
+    },
+    [updatePage],
+  );
 
-    observer.observe(target);
+  useEffect(() => {
+    const controller = new AbortController();
+    const fetchId = window.setTimeout(() => {
+      void fetchVideos(currentPage, debouncedQuery, controller.signal);
+    }, 0);
 
     return () => {
-      if (target) observer.unobserve(target);
+      window.clearTimeout(fetchId);
+      controller.abort();
     };
-  }, [hasNextPage, isLoading, debouncedQuery, fetchVideos]);
+  }, [currentPage, debouncedQuery, fetchVideos]);
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -107,7 +113,10 @@ export default function HomePage() {
               <Input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  updatePage(1, true);
+                }}
                 placeholder="Search videos..."
                 className="h-10 w-full rounded-full bg-muted/50 pl-10 pr-4 text-sm focus-visible:ring-1"
               />
@@ -145,22 +154,51 @@ export default function HomePage() {
                   ))}
                 </div>
 
-                <div
-                  ref={observerTarget}
-                  className="py-8 flex justify-center items-center"
-                >
-                  {isLoading && (
-                    <div className="flex items-center gap-2 text-muted-foreground text-sm">
-                      <Loader2 className="h-5 w-5 animate-spin text-primary" />
-                      <span>Memuat video lainnya...</span>
-                    </div>
-                  )}
-                </div>
+                {totalPages > 1 && (
+                  <nav
+                    aria-label="Pagination"
+                    className="flex items-center justify-center gap-3 pt-8"
+                  >
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={currentPage === 1 || isLoading}
+                      onClick={() => updatePage(currentPage - 1)}
+                    >
+                      Sebelumnya
+                    </Button>
+                    <span className="text-sm text-muted-foreground">
+                      Halaman {currentPage} dari {totalPages}
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={currentPage >= totalPages || isLoading}
+                      onClick={() => updatePage(currentPage + 1)}
+                    >
+                      Selanjutnya
+                    </Button>
+                  </nav>
+                )}
               </>
             )}
           </div>
         </main>
       </div>
     </div>
+  );
+}
+
+export default function HomePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-background">
+          <div className="h-12 w-12 animate-spin rounded-full border-4 border-gray-200 border-t-blue-500" />
+        </div>
+      }
+    >
+      <HomePageContent />
+    </Suspense>
   );
 }
