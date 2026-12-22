@@ -113,7 +113,7 @@ function VideoCardBase({ video, priority = false }: VideoCardProps) {
               src={thumbnailSrc || "/placeholder.jpg"}
               alt={video.title}
               fill
-              sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 20vw"
               className={`object-cover transition-opacity duration-300 ${
                 isHovered ? "opacity-0" : "opacity-100"
               }`}

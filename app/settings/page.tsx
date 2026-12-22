@@ -35,8 +35,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Header } from "@/components/header";
 import { Sidebar } from "@/components/sidebar";
+import { Pagination } from "@/components/Pagination";
 import { BACKEND_URL } from "@/lib/constant";
 import { TranscodingVideo } from "@/lib/types";
+
+const TRANSCODE_PER_PAGE = 5;
 
 export default function SettingsPage() {
   const [isResetting, setIsResetting] = useState(false);
@@ -47,6 +50,7 @@ export default function SettingsPage() {
   >([]);
   const [isLoadingTranscodes, setIsLoadingTranscodes] = useState(true);
   const [transcodeError, setTranscodeError] = useState<string | null>(null);
+  const [transcodePage, setTranscodePage] = useState(1);
 
   const loadTranscodingVideos = useCallback(async () => {
     try {
@@ -84,6 +88,20 @@ export default function SettingsPage() {
       window.clearInterval(intervalId);
     };
   }, [loadTranscodingVideos]);
+
+  const transcodeTotalPages = Math.max(
+    1,
+    Math.ceil(transcodingVideos.length / TRANSCODE_PER_PAGE),
+  );
+
+  useEffect(() => {
+    setTranscodePage((prev) => Math.min(prev, transcodeTotalPages));
+  }, [transcodeTotalPages]);
+
+  const pagedTranscodingVideos = transcodingVideos.slice(
+    (transcodePage - 1) * TRANSCODE_PER_PAGE,
+    transcodePage * TRANSCODE_PER_PAGE,
+  );
 
   const handleClearFavorites = async () => {
     try {
@@ -228,40 +246,47 @@ export default function SettingsPage() {
                     konversi.
                   </p>
                 ) : (
-                  <div
-                    className="divide-y rounded-lg border"
-                    aria-live="polite"
-                  >
-                    {transcodingVideos.map((video) => (
-                      <div
-                        key={video.id}
-                        className="flex items-center justify-between gap-4 p-3 sm:p-4"
-                      >
-                        <div className="flex min-w-0 items-center gap-3">
-                          <FileVideo className="h-4 w-4 shrink-0 text-muted-foreground" />
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-medium">
-                              {video.title}
-                            </p>
-                            <p className="truncate text-xs text-muted-foreground">
-                              {video.fileName}
-                            </p>
+                  <div className="space-y-3">
+                    <div
+                      className="divide-y rounded-lg border"
+                      aria-live="polite"
+                    >
+                      {pagedTranscodingVideos.map((video) => (
+                        <div
+                          key={video.id}
+                          className="flex items-center justify-between gap-4 p-3 sm:p-4"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <FileVideo className="h-4 w-4 shrink-0 text-muted-foreground" />
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-medium">
+                                {video.title}
+                              </p>
+                              <p className="truncate text-xs text-muted-foreground">
+                                {video.fileName}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                            {video.transcodeStatus === "PROCESSING" ? (
+                              <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                            ) : (
+                              <Clock3 className="h-4 w-4 text-amber-500" />
+                            )}
+                            <span>
+                              {video.transcodeStatus === "PROCESSING"
+                                ? "Sedang dikonversi"
+                                : "Menunggu giliran"}
+                            </span>
                           </div>
                         </div>
-                        <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-                          {video.transcodeStatus === "PROCESSING" ? (
-                            <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                          ) : (
-                            <Clock3 className="h-4 w-4 text-amber-500" />
-                          )}
-                          <span>
-                            {video.transcodeStatus === "PROCESSING"
-                              ? "Sedang dikonversi"
-                              : "Menunggu giliran"}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
+                    <Pagination
+                      currentPage={transcodePage}
+                      totalPages={transcodeTotalPages}
+                      onPageChange={setTranscodePage}
+                    />
                   </div>
                 )}
               </CardContent>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import {
   useState,
   useRef,
@@ -43,6 +43,7 @@ import { getMediaUrl } from "@/lib/helper";
 
 export default function EditVideoPage() {
   const params = useParams();
+  const router = useRouter();
   const videoId = params.id as string;
 
   const [isLoading, setIsLoading] = useState(true);
@@ -59,6 +60,7 @@ export default function EditVideoPage() {
   const [thumbPreview, setThumbPreview] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [skipEncode, setSkipEncode] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
@@ -275,6 +277,7 @@ export default function EditVideoPage() {
     if (thumbnailFile) {
       formData.append("thumbnail", thumbnailFile as Blob);
     }
+    formData.append("skipEncode", String(skipEncode));
 
     try {
       const xhr = new XMLHttpRequest();
@@ -302,7 +305,7 @@ export default function EditVideoPage() {
                       <CheckCircle2 className="h-4 w-4" />
                     </div>
                     <p className="text-sm font-medium">
-                      Video berhasil diperbarui! Memuat ulang...
+                      Video berhasil diperbarui! Membuka video...
                     </p>
                   </div>
                   <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
@@ -319,7 +322,8 @@ export default function EditVideoPage() {
             );
 
             setTimeout(() => {
-              window.location.reload();
+              router.push(`/watch/${videoId}`);
+              router.refresh();
             }, DURATION);
           } else {
             let errorMsg = "Gagal mengunggah video.";
@@ -767,6 +771,29 @@ export default function EditVideoPage() {
                   </div>
                 </CardContent>
               </Card>
+            )}
+
+            {selectedFile && (
+              <label
+                htmlFor="skip-encode"
+                className="flex cursor-pointer items-start gap-3 rounded-xl border bg-card/60 p-3 transition-colors hover:bg-muted/40"
+              >
+                <input
+                  id="skip-encode"
+                  type="checkbox"
+                  checked={skipEncode}
+                  onChange={(event) => setSkipEncode(event.target.checked)}
+                  disabled={isUploading}
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-primary"
+                />
+                <div className="min-w-0 space-y-0.5">
+                  <span className="text-sm font-semibold">Lewati encode</span>
+                  <p className="text-xs text-muted-foreground">
+                    Centang untuk mengganti video tanpa kompres (ukuran asli,
+                    lebih cepat). File .ts tetap di-encode agar dapat diputar.
+                  </p>
+                </div>
+              </label>
             )}
           </div>
         </form>

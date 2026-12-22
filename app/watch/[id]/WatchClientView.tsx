@@ -326,10 +326,10 @@ export function WatchClientView({
             }
           >
             {/* Custom Media Player */}
-            <div className="relative aspect-video overflow-hidden rounded-2xl bg-black shadow-lg">
+            <div className="relative overflow-hidden rounded-2xl bg-black shadow-lg">
               {status === "FAILED" ? (
                 <div
-                  className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[#111615]/95 p-6 text-center text-white"
+                  className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#111615]/95 p-6 text-center text-white"
                   role="alert"
                 >
                   <AlertCircle className="h-9 w-9 text-[#E6B45B]" />
@@ -341,7 +341,7 @@ export function WatchClientView({
                   </div>
                 </div>
               ) : status !== "COMPLETED" && !isMediaReady ? (
-                <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/80 p-4 text-white">
+                <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/80 p-4 text-white">
                   <Loader2 className="mb-2 h-8 w-8 animate-spin text-[#E6B45B] motion-reduce:animate-none" />
                   <p className="text-sm font-semibold">
                     Video sedang diproses ({status})...

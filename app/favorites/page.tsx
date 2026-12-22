@@ -8,6 +8,7 @@ import { Sidebar } from "@/components/sidebar";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Pagination } from "@/components/Pagination";
 import { toast } from "sonner";
 import { PaginationMeta, VideoFavorite } from "@/lib/types";
 import { BACKEND_URL } from "@/lib/constant";
@@ -201,27 +202,12 @@ export default function FavoritesPage() {
 
               {/* Pagination Controls */}
               {meta && meta.totalPages > 1 && (
-                <div className="flex items-center justify-center gap-2 pt-6">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={currentPage === 1}
-                    onClick={() => setCurrentPage((prev) => prev - 1)}
-                  >
-                    Sebelumnya
-                  </Button>
-                  <span className="text-sm text-muted-foreground">
-                    Halaman {meta.currentPage} dari {meta.totalPages}
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={currentPage === meta.totalPages}
-                    onClick={() => setCurrentPage((prev) => prev + 1)}
-                  >
-                    Selanjutnya
-                  </Button>
-                </div>
+                <Pagination
+                  currentPage={currentPage}
+                  totalPages={meta.totalPages}
+                  onPageChange={setCurrentPage}
+                  className="pt-6"
+                />
               )}
             </>
           ) : (

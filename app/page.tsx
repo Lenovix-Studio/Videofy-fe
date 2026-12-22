@@ -8,7 +8,7 @@ import { Sidebar } from "@/components/sidebar";
 import { VideoCard } from "@/components/VideoCard";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/Pagination";
 import { Meta, Video } from "@/lib/types";
 import { BACKEND_URL } from "@/lib/constant";
 
@@ -64,7 +64,7 @@ function HomePageContent() {
           ? `&search=${encodeURIComponent(search)}`
           : "";
         const response = await fetch(
-          `${BACKEND_URL}/videos?page=${pageNum}&limit=12${searchParam}`,
+          `${BACKEND_URL}/videos?page=${pageNum}&limit=10${searchParam}`,
           { cache: "no-store", signal },
         );
         if (!response.ok) throw new Error("Gagal mengambil data video");
@@ -144,42 +144,23 @@ function HomePageContent() {
             ) : (
               <>
                 {/* Video Grid */}
-                <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-5">
                   {videos.map((video, index) => (
                     <VideoCard
                       key={video.id}
                       video={video}
-                      priority={index < 3}
+                      priority={index < 5}
                     />
                   ))}
                 </div>
 
-                {totalPages > 1 && (
-                  <nav
-                    aria-label="Pagination"
-                    className="flex items-center justify-center gap-3 pt-8"
-                  >
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={currentPage === 1 || isLoading}
-                      onClick={() => updatePage(currentPage - 1)}
-                    >
-                      Sebelumnya
-                    </Button>
-                    <span className="text-sm text-muted-foreground">
-                      Halaman {currentPage} dari {totalPages}
-                    </span>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={currentPage >= totalPages || isLoading}
-                      onClick={() => updatePage(currentPage + 1)}
-                    >
-                      Selanjutnya
-                    </Button>
-                  </nav>
-                )}
+                <Pagination
+                  currentPage={currentPage}
+                  totalPages={totalPages}
+                  onPageChange={updatePage}
+                  disabled={isLoading}
+                  className="pt-8"
+                />
               </>
             )}
           </div>

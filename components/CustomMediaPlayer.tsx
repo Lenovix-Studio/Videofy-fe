@@ -46,7 +46,6 @@ export function CustomMediaPlayer({
 }: CustomMediaPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const controlsTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seekFeedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -69,7 +68,6 @@ export function CustomMediaPlayer({
   const [isPiP, setIsPiP] = useState(false);
   const [canUsePiP, setCanUsePiP] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
-  const [showControls, setShowControls] = useState(true);
   const [hoverTime, setHoverTime] = useState<number | null>(null);
   const [hoverPercent, setHoverPercent] = useState(0);
 
@@ -379,22 +377,6 @@ export function CustomMediaPlayer({
     };
   }, []);
 
-  const scheduleControlsHide = () => {
-    if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
-    controlsTimeoutRef.current = setTimeout(() => {
-      const container = containerRef.current;
-      const activeElement = document.activeElement;
-      if (!container?.contains(activeElement) || activeElement === container) {
-        setShowControls(false);
-      }
-    }, 2800);
-  };
-
-  const revealControls = () => {
-    setShowControls(true);
-    if (isPlaying) scheduleControlsHide();
-  };
-
   const retryVideo = () => {
     setError(null);
     videoRef.current?.load();
@@ -409,7 +391,6 @@ export function CustomMediaPlayer({
 
   useEffect(
     () => () => {
-      if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
       if (seekFeedbackTimeoutRef.current) {
         clearTimeout(seekFeedbackTimeoutRef.current);
       }
@@ -420,335 +401,308 @@ export function CustomMediaPlayer({
   return (
     <div
       ref={containerRef}
-      className="group relative isolate h-full w-full select-none overflow-hidden rounded-[1.15rem] border border-white/10 bg-[#111615] shadow-[0_24px_70px_-34px_rgba(0,0,0,0.85)] outline-none focus-visible:ring-2 focus-visible:ring-[#E6B45B]"
+      className={`group isolate flex w-full select-none flex-col overflow-hidden rounded-[1.15rem] border border-white/10 bg-[#111615] shadow-[0_24px_70px_-34px_rgba(0,0,0,0.85)] outline-none focus-visible:ring-2 focus-visible:ring-[#E6B45B] ${
+        isFullscreen ? "h-full" : "aspect-video"
+      }`}
       role="group"
       aria-label="Pemutar video"
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      onMouseMove={revealControls}
-      onPointerDown={revealControls}
-      onFocusCapture={() => setShowControls(true)}
-      onBlurCapture={(event) => {
-        const nextTarget = event.relatedTarget;
-        if (
-          isPlaying &&
-          (!(nextTarget instanceof Node) ||
-            !event.currentTarget.contains(nextTarget))
-        ) {
-          scheduleControlsHide();
-        }
-      }}
-      onMouseLeave={() => {
-        setHoverTime(null);
-        const container = containerRef.current;
-        const activeElement = document.activeElement;
-        if (
-          isPlaying &&
-          (!container?.contains(activeElement) || activeElement === container)
-        ) {
-          setShowControls(false);
-        }
-      }}
     >
-      <video
-        ref={videoRef}
-        src={src}
-        poster={poster}
-        autoPlay={autoPlay}
-        playsInline
-        preload="metadata"
-        tabIndex={-1}
-        aria-label="Video"
-        className="h-full w-full cursor-pointer object-contain"
-        onPlay={() => {
-          setIsPlaying(true);
-          setPlaybackNotice(null);
-          setShowControls(true);
-          scheduleControlsHide();
-          onPlay?.();
-        }}
-        onPause={() => {
-          setIsPlaying(false);
-          onPause?.();
-        }}
-        onLoadStart={() => {
-          resumeAppliedRef.current = false;
-          setIsPlaying(false);
-          setError(null);
-          setPlaybackNotice(null);
-          setCurrentTime(0);
-          setDuration(0);
-          setBuffered(0);
-          setShowControls(true);
-        }}
-        onLoadedMetadata={syncDuration}
-        onCanPlay={() => {
-          syncDuration();
-          onReady?.();
-        }}
-        onTimeUpdate={handleTimeUpdate}
-        onDurationChange={syncDuration}
-        onProgress={handleProgress}
-        onRateChange={() => {
-          if (videoRef.current) setPlaybackRate(videoRef.current.playbackRate);
-        }}
-        onVolumeChange={() => {
-          if (videoRef.current) {
-            setVolume(videoRef.current.volume);
-            setIsMuted(videoRef.current.muted || videoRef.current.volume === 0);
-          }
-        }}
-        onError={handleMediaError}
-        onClick={() => {
-          containerRef.current?.focus();
-          togglePlay();
-        }}
-        onDoubleClick={toggleFullscreen}
-      />
-
-      {error && (
-        <div
-          className="pointer-events-auto absolute inset-0 z-20 flex items-center justify-center bg-black/45 px-5 text-center backdrop-blur-[2px]"
-          aria-live="polite"
-          role="alert"
-        >
-          <div className="flex max-w-sm flex-col items-center gap-3 text-white">
-            <AlertCircle className="h-9 w-9 text-[#E6B45B]" />
-            <p className="text-sm leading-relaxed text-white/85">{error}</p>
-            <button
-              type="button"
-              onClick={retryVideo}
-              className="rounded-full border border-white/20 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E6B45B]"
-            >
-              Muat ulang
-            </button>
-          </div>
-        </div>
-      )}
-
-      {seekFeedback && !error && (
-        <div
-          key={seekFeedback.id}
-          className="pointer-events-none absolute right-3 top-3 z-20 sm:right-5 sm:top-5"
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-        >
-          <div className="rounded-md border border-white/15 bg-[#111615]/90 px-3 py-1.5 text-xs font-medium tabular-nums text-white shadow-xl backdrop-blur-sm motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 motion-safe:duration-150">
-            {formatTime(seekFeedback.time)} / {formatTime(duration)}
-          </div>
-        </div>
-      )}
-
-      {!isPlaying && !error && (
-        <button
-          type="button"
-          aria-label="Putar video"
+      <div className="relative min-h-0 flex-1 bg-black">
+        <video
+          ref={videoRef}
+          src={src}
+          poster={poster}
+          autoPlay={autoPlay}
+          playsInline
+          preload="metadata"
+          tabIndex={-1}
+          aria-label="Video"
+          className="h-full w-full cursor-pointer object-contain"
+          onPlay={() => {
+            setIsPlaying(true);
+            setPlaybackNotice(null);
+            onPlay?.();
+          }}
+          onPause={() => {
+            setIsPlaying(false);
+            onPause?.();
+          }}
+          onLoadStart={() => {
+            resumeAppliedRef.current = false;
+            setIsPlaying(false);
+            setError(null);
+            setPlaybackNotice(null);
+            setCurrentTime(0);
+            setDuration(0);
+            setBuffered(0);
+          }}
+          onLoadedMetadata={syncDuration}
+          onCanPlay={() => {
+            syncDuration();
+            onReady?.();
+          }}
+          onTimeUpdate={handleTimeUpdate}
+          onDurationChange={syncDuration}
+          onProgress={handleProgress}
+          onRateChange={() => {
+            if (videoRef.current)
+              setPlaybackRate(videoRef.current.playbackRate);
+          }}
+          onVolumeChange={() => {
+            if (videoRef.current) {
+              setVolume(videoRef.current.volume);
+              setIsMuted(
+                videoRef.current.muted || videoRef.current.volume === 0,
+              );
+            }
+          }}
+          onError={handleMediaError}
           onClick={() => {
             containerRef.current?.focus();
             togglePlay();
           }}
-          className="absolute left-1/2 top-1/2 z-10 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-[#E6B45B] text-[#111615] shadow-[0_8px_35px_rgba(0,0,0,0.4)] transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white sm:h-18 sm:w-18 motion-reduce:transition-none"
+          onDoubleClick={toggleFullscreen}
+        />
+
+        {error && (
+          <div
+            className="pointer-events-auto absolute inset-0 z-20 flex items-center justify-center bg-black/45 px-5 text-center backdrop-blur-[2px]"
+            aria-live="polite"
+            role="alert"
+          >
+            <div className="flex max-w-sm flex-col items-center gap-3 text-white">
+              <AlertCircle className="h-9 w-9 text-[#E6B45B]" />
+              <p className="text-sm leading-relaxed text-white/85">{error}</p>
+              <button
+                type="button"
+                onClick={retryVideo}
+                className="rounded-full border border-white/20 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E6B45B]"
+              >
+                Muat ulang
+              </button>
+            </div>
+          </div>
+        )}
+
+        {seekFeedback && !error && (
+          <div
+            key={seekFeedback.id}
+            className="pointer-events-none absolute right-3 top-3 z-20 sm:right-5 sm:top-5"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            <div className="rounded-md border border-white/15 bg-[#111615]/90 px-3 py-1.5 text-xs font-medium tabular-nums text-white shadow-xl backdrop-blur-sm motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 motion-safe:duration-150">
+              {formatTime(seekFeedback.time)} / {formatTime(duration)}
+            </div>
+          </div>
+        )}
+
+        {!isPlaying && !error && (
+          <button
+            type="button"
+            aria-label="Putar video"
+            onClick={() => {
+              containerRef.current?.focus();
+              togglePlay();
+            }}
+            className="absolute left-1/2 top-1/2 z-10 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-[#E6B45B] text-[#111615] shadow-[0_8px_35px_rgba(0,0,0,0.4)] transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white sm:h-18 sm:w-18 motion-reduce:transition-none"
+          >
+            <Play className="ml-1 h-7 w-7 fill-current" />
+          </button>
+        )}
+      </div>
+
+      {playbackNotice && (
+        <p
+          className="border-t border-white/10 bg-[#111615] px-3 py-2 text-center text-xs text-white/85 sm:px-5"
+          role="status"
         >
-          <Play className="ml-1 h-7 w-7 fill-current" />
-        </button>
+          {playbackNotice}
+        </p>
       )}
 
       <div
-        className={`pointer-events-none absolute inset-0 z-10 flex flex-col justify-end bg-linear-to-t from-[#08100f]/95 via-[#08100f]/15 to-transparent px-3 pb-3 pt-16 transition-opacity duration-200 sm:px-5 sm:pb-5 ${
-          showControls || !isPlaying || error ? "opacity-100" : "opacity-0"
-        }`}
-        onMouseMove={revealControls}
+        className="relative z-10 shrink-0 space-y-2 border-t border-white/10 bg-[#111615] px-3 pb-3 pt-2 sm:space-y-3 sm:px-5 sm:pb-4"
+        onClick={(event) => event.stopPropagation()}
       >
-        {playbackNotice && (
-          <p
-            className="mb-3 self-center rounded-full border border-white/15 bg-[#111615]/90 px-4 py-2 text-center text-xs text-white/85 shadow-lg"
-            role="status"
-          >
-            {playbackNotice}
-          </p>
-        )}
-
         <div
-          className="pointer-events-auto space-y-2 sm:space-y-3"
-          onClick={(event) => event.stopPropagation()}
+          className="group/progress relative flex h-7 items-center"
+          onMouseMove={(event) => {
+            if (!duration) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            if (rect.width <= 0) return;
+            const percent = Math.min(
+              Math.max((event.clientX - rect.left) / rect.width, 0),
+              1,
+            );
+            setHoverPercent(percent);
+            setHoverTime(percent * duration);
+          }}
+          onMouseLeave={() => setHoverTime(null)}
         >
-          <div
-            className="group/progress relative flex h-7 items-center"
-            onMouseMove={(event) => {
-              if (!duration) return;
-              const rect = event.currentTarget.getBoundingClientRect();
-              if (rect.width <= 0) return;
-              const percent = Math.min(
-                Math.max((event.clientX - rect.left) / rect.width, 0),
-                1,
-              );
-              setHoverPercent(percent);
-              setHoverTime(percent * duration);
-            }}
-            onMouseLeave={() => setHoverTime(null)}
-          >
-            <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/25 transition-[height] group-hover/progress:h-1.5">
-              <div
-                className="h-full rounded-full bg-white/40"
-                style={{ width: `${bufferedPercent}%` }}
-              />
-            </div>
+          <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/25 transition-[height] group-hover/progress:h-1.5">
             <div
-              className="absolute left-0 top-1/2 z-10 h-1 -translate-y-1/2 rounded-full bg-[#E6B45B] transition-[height] group-hover/progress:h-1.5"
-              style={{ width: `${progressPercent}%` }}
+              className="h-full rounded-full bg-white/40"
+              style={{ width: `${bufferedPercent}%` }}
             />
-            <span
-              className="absolute top-1/2 z-20 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#111615] bg-[#E6B45B] opacity-0 shadow-[0_0_0_2px_rgba(230,180,91,0.3)] transition-opacity group-hover/progress:opacity-100 group-focus-within/progress:opacity-100"
-              style={{ left: `${progressPercent}%` }}
-            />
+          </div>
+          <div
+            className="absolute left-0 top-1/2 z-10 h-1 -translate-y-1/2 rounded-full bg-[#E6B45B] transition-[height] group-hover/progress:h-1.5"
+            style={{ width: `${progressPercent}%` }}
+          />
+          <span
+            className="absolute top-1/2 z-20 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#111615] bg-[#E6B45B] opacity-0 shadow-[0_0_0_2px_rgba(230,180,91,0.3)] transition-opacity group-hover/progress:opacity-100 group-focus-within/progress:opacity-100"
+            style={{ left: `${progressPercent}%` }}
+          />
+          <input
+            type="range"
+            min={0}
+            max={duration}
+            step="any"
+            value={Math.min(currentTime, duration)}
+            disabled={duration <= 0 || Boolean(error)}
+            aria-label="Posisi video"
+            data-seek-control="true"
+            aria-valuetext={`${formatTime(currentTime)} dari ${formatTime(duration)}`}
+            onChange={handleSeek}
+            onMouseDown={() => setPlaybackNotice(null)}
+            className="absolute inset-0 z-30 h-full w-full cursor-pointer opacity-0 focus-visible:rounded-full focus-visible:opacity-100 focus-visible:accent-[#E6B45B] disabled:cursor-not-allowed"
+          />
+          {hoverTime !== null && duration > 0 && (
+            <div
+              className="pointer-events-none absolute bottom-7 z-40 -translate-x-1/2 rounded-md border border-white/10 bg-[#111615] px-2 py-1 text-xs tabular-nums text-white shadow-xl"
+              style={{ left: `${hoverPercent * 100}%` }}
+            >
+              {formatTime(hoverTime)}
+            </div>
+          )}
+        </div>
+
+        <div className="flex min-h-10 items-center justify-between gap-2 text-white">
+          <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+            <button
+              type="button"
+              onClick={togglePlay}
+              aria-label={isPlaying ? "Jeda video" : "Putar video"}
+              title={isPlaying ? "Jeda (K)" : "Putar (K)"}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 hover:text-[#E6B45B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E6B45B]"
+            >
+              {isPlaying ? (
+                <Pause className="h-5 w-5 fill-current" />
+              ) : (
+                <Play className="ml-0.5 h-5 w-5 fill-current" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => skipTime(-10)}
+              aria-label="Mundur 10 detik"
+              title="Mundur 10 detik"
+              className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/10 hover:text-[#E6B45B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E6B45B] sm:flex"
+            >
+              <RotateCcw className="h-4.5 w-4.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => skipTime(10)}
+              aria-label="Maju 10 detik"
+              title="Maju 10 detik"
+              className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/10 hover:text-[#E6B45B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E6B45B] sm:flex"
+            >
+              <RotateCw className="h-4.5 w-4.5" />
+            </button>
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-label={isMuted ? "Nyalakan suara" : "Matikan suara"}
+              title={isMuted ? "Nyalakan suara (M)" : "Matikan suara (M)"}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/10 hover:text-[#E6B45B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E6B45B]"
+            >
+              {isMuted || volume === 0 ? (
+                <VolumeX className="h-5 w-5" />
+              ) : (
+                <Volume2 className="h-5 w-5" />
+              )}
+            </button>
             <input
               type="range"
               min={0}
-              max={duration}
-              step="any"
-              value={Math.min(currentTime, duration)}
-              disabled={duration <= 0 || Boolean(error)}
-              aria-label="Posisi video"
-              data-seek-control="true"
-              aria-valuetext={`${formatTime(currentTime)} dari ${formatTime(duration)}`}
-              onChange={handleSeek}
-              onMouseDown={() => setPlaybackNotice(null)}
-              className="absolute inset-0 z-30 h-full w-full cursor-pointer opacity-0 focus-visible:rounded-full focus-visible:opacity-100 focus-visible:accent-[#E6B45B] disabled:cursor-not-allowed"
+              max={1}
+              step={0.05}
+              value={isMuted ? 0 : volume}
+              aria-label="Volume"
+              onChange={handleVolumeChange}
+              className="hidden h-1.5 w-16 cursor-pointer accent-[#E6B45B] sm:block"
             />
-            {hoverTime !== null && duration > 0 && (
-              <div
-                className="pointer-events-none absolute bottom-7 z-40 -translate-x-1/2 rounded-md border border-white/10 bg-[#111615] px-2 py-1 text-xs tabular-nums text-white shadow-xl"
-                style={{ left: `${hoverPercent * 100}%` }}
-              >
-                {formatTime(hoverTime)}
-              </div>
-            )}
+            <span className="ml-1 whitespace-nowrap text-[11px] tabular-nums text-white/80 sm:ml-2 sm:text-xs">
+              {formatTime(currentTime)}
+              <span className="px-1 text-white/40">/</span>
+              {formatTime(duration)}
+            </span>
           </div>
 
-          <div className="flex min-h-10 items-center justify-between gap-2 text-white">
-            <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                aria-label="Kecepatan pemutaran"
+                className="flex h-10 items-center gap-1 rounded-full px-2 text-xs font-medium text-white/85 transition-colors hover:bg-white/10 hover:text-[#E6B45B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E6B45B] sm:px-3 sm:text-sm"
+              >
+                <Gauge className="h-4 w-4" />
+                <span>{playbackRate === 1 ? "1x" : `${playbackRate}x`}</span>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                className="min-w-28 border-white/10 bg-[#111615] text-white"
+              >
+                {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((rate) => (
+                  <DropdownMenuItem
+                    key={rate}
+                    onClick={() => changePlaybackRate(rate)}
+                    className={`cursor-pointer focus:bg-white/10 focus:text-white ${
+                      playbackRate === rate ? "text-[#E6B45B]" : ""
+                    }`}
+                  >
+                    {rate === 1 ? "Normal" : `${rate}x`}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            {canUsePiP && (
               <button
                 type="button"
-                onClick={togglePlay}
-                aria-label={isPlaying ? "Jeda video" : "Putar video"}
-                title={isPlaying ? "Jeda (K)" : "Putar (K)"}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 hover:text-[#E6B45B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E6B45B]"
+                onClick={() => void togglePiP()}
+                aria-label={
+                  isPiP
+                    ? "Keluar dari picture-in-picture"
+                    : "Picture-in-picture"
+                }
+                title="Picture-in-picture (P)"
+                className="hidden h-10 w-10 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/10 hover:text-[#E6B45B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E6B45B] sm:flex"
               >
-                {isPlaying ? (
-                  <Pause className="h-5 w-5 fill-current" />
+                {isPiP ? (
+                  <PictureInPicture2 className="h-5 w-5" />
                 ) : (
-                  <Play className="ml-0.5 h-5 w-5 fill-current" />
+                  <PictureInPicture className="h-5 w-5" />
                 )}
               </button>
-              <button
-                type="button"
-                onClick={() => skipTime(-10)}
-                aria-label="Mundur 10 detik"
-                title="Mundur 10 detik"
-                className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/10 hover:text-[#E6B45B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E6B45B] sm:flex"
-              >
-                <RotateCcw className="h-4.5 w-4.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => skipTime(10)}
-                aria-label="Maju 10 detik"
-                title="Maju 10 detik"
-                className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/10 hover:text-[#E6B45B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E6B45B] sm:flex"
-              >
-                <RotateCw className="h-4.5 w-4.5" />
-              </button>
-              <button
-                type="button"
-                onClick={toggleMute}
-                aria-label={isMuted ? "Nyalakan suara" : "Matikan suara"}
-                title={isMuted ? "Nyalakan suara (M)" : "Matikan suara (M)"}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/10 hover:text-[#E6B45B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E6B45B]"
-              >
-                {isMuted || volume === 0 ? (
-                  <VolumeX className="h-5 w-5" />
-                ) : (
-                  <Volume2 className="h-5 w-5" />
-                )}
-              </button>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={isMuted ? 0 : volume}
-                aria-label="Volume"
-                onChange={handleVolumeChange}
-                className="hidden h-1.5 w-16 cursor-pointer accent-[#E6B45B] sm:block"
-              />
-              <span className="ml-1 whitespace-nowrap text-[11px] tabular-nums text-white/80 sm:ml-2 sm:text-xs">
-                {formatTime(currentTime)}
-                <span className="px-1 text-white/40">/</span>
-                {formatTime(duration)}
-              </span>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  aria-label="Kecepatan pemutaran"
-                  className="flex h-10 items-center gap-1 rounded-full px-2 text-xs font-medium text-white/85 transition-colors hover:bg-white/10 hover:text-[#E6B45B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E6B45B] sm:px-3 sm:text-sm"
-                >
-                  <Gauge className="h-4 w-4" />
-                  <span>{playbackRate === 1 ? "1x" : `${playbackRate}x`}</span>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="end"
-                  className="min-w-28 border-white/10 bg-[#111615] text-white"
-                >
-                  {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((rate) => (
-                    <DropdownMenuItem
-                      key={rate}
-                      onClick={() => changePlaybackRate(rate)}
-                      className={`cursor-pointer focus:bg-white/10 focus:text-white ${
-                        playbackRate === rate ? "text-[#E6B45B]" : ""
-                      }`}
-                    >
-                      {rate === 1 ? "Normal" : `${rate}x`}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-
-              {canUsePiP && (
-                <button
-                  type="button"
-                  onClick={() => void togglePiP()}
-                  aria-label={
-                    isPiP
-                      ? "Keluar dari picture-in-picture"
-                      : "Picture-in-picture"
-                  }
-                  title="Picture-in-picture (P)"
-                  className="hidden h-10 w-10 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/10 hover:text-[#E6B45B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E6B45B] sm:flex"
-                >
-                  {isPiP ? (
-                    <PictureInPicture2 className="h-5 w-5" />
-                  ) : (
-                    <PictureInPicture className="h-5 w-5" />
-                  )}
-                </button>
+            )}
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              aria-label={isFullscreen ? "Keluar layar penuh" : "Layar penuh"}
+              title="Layar penuh (F)"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/10 hover:text-[#E6B45B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E6B45B]"
+            >
+              {isFullscreen ? (
+                <Minimize className="h-5 w-5" />
+              ) : (
+                <Maximize className="h-5 w-5" />
               )}
-              <button
-                type="button"
-                onClick={toggleFullscreen}
-                aria-label={isFullscreen ? "Keluar layar penuh" : "Layar penuh"}
-                title="Layar penuh (F)"
-                className="flex h-10 w-10 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/10 hover:text-[#E6B45B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E6B45B]"
-              >
-                {isFullscreen ? (
-                  <Minimize className="h-5 w-5" />
-                ) : (
-                  <Maximize className="h-5 w-5" />
-                )}
-              </button>
-            </div>
+            </button>
           </div>
         </div>
       </div>

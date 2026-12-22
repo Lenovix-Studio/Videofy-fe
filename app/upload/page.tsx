@@ -50,6 +50,7 @@ export default function UploadPage() {
   const [thumbPreview, setThumbPreview] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [skipEncode, setSkipEncode] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [isSuccess, setIsSuccess] = useState(false);
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
@@ -307,6 +308,7 @@ export default function UploadPage() {
       "videoTags",
       JSON.stringify(selectedVideos.map((video) => video.tags)),
     );
+    formData.append("skipEncode", String(skipEncode));
     selectedVideos.forEach((video) => formData.append("video", video.file));
     if (thumbnailFile) {
       selectedVideos.forEach(() => formData.append("thumbnail", thumbnailFile));
@@ -613,6 +615,27 @@ export default function UploadPage() {
                 Pilih File Dari Komputer
               </Button>
             </div>
+
+            <label
+              htmlFor="skip-encode"
+              className="flex cursor-pointer items-start gap-3 rounded-xl border bg-card/60 p-3 transition-colors hover:bg-muted/40"
+            >
+              <input
+                id="skip-encode"
+                type="checkbox"
+                checked={skipEncode}
+                onChange={(event) => setSkipEncode(event.target.checked)}
+                disabled={isUploading}
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-primary"
+              />
+              <div className="min-w-0 space-y-0.5">
+                <span className="text-sm font-semibold">Lewati encode</span>
+                <p className="text-xs text-muted-foreground">
+                  Centang untuk mengunggah tanpa kompres (ukuran asli, lebih
+                  cepat). File .ts tetap di-encode agar dapat diputar.
+                </p>
+              </div>
+            </label>
 
             {isUploading && (
               <div className="space-y-1.5">
