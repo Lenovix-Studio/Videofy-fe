@@ -50,7 +50,7 @@ export default function UploadPage() {
   const [thumbPreview, setThumbPreview] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
-  const [skipEncode, setSkipEncode] = useState(false);
+  const [skipEncode, setSkipEncode] = useState(true);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [isSuccess, setIsSuccess] = useState(false);
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
