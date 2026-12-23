@@ -10,7 +10,7 @@ import { Playlist } from "@/types/playlist";
 import { Header } from "@/components/header";
 import { Sidebar } from "@/components/sidebar";
 import Link from "next/link";
-import { BACKEND_URL } from "@/lib/constant";
+import { createPlaylistClient, deletePlaylistClient } from "@/lib/api/client";
 
 export function PlaylistClientView({
   initialPlaylists,
@@ -56,21 +56,13 @@ export function PlaylistClientView({
           ),
         );
       } else {
-        const res = await fetch(`${BACKEND_URL}/playlists`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: data.title,
-            description: data.description,
-            coverUrl: finalCoverUrl,
-          }),
+        const newPlaylist = await createPlaylistClient({
+          title: data.title,
+          description: data.description,
+          coverUrl: finalCoverUrl,
         });
-
-        if (res.ok) {
-          const newPlaylist = await res.json();
-          newPlaylist.stats = { totalVideos: 0, totalPhotos: 0 };
-          setPlaylists((prev) => [newPlaylist, ...prev]);
-        }
+        newPlaylist.stats = { totalVideos: 0, totalPhotos: 0 };
+        setPlaylists((prev) => [newPlaylist, ...prev]);
       }
     } catch (err) {
       console.error(err);
@@ -81,7 +73,7 @@ export function PlaylistClientView({
   const handleDeletePlaylist = async (id: string) => {
     if (confirm("Apakah kamu yakin ingin menghapus playlist ini?")) {
       try {
-        await fetch(`${BACKEND_URL}/playlists/${id}`, { method: "DELETE" });
+        await deletePlaylistClient(id);
         setPlaylists((prev) => prev.filter((p) => p.id !== id));
       } catch (err) {
         console.error(err);

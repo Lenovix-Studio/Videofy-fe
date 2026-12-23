@@ -53,7 +53,18 @@ import {
 import { toast } from "sonner";
 import { CustomMediaPlayer } from "@/components/CustomMediaPlayer";
 import { CommentSection } from "@/components/CommentSection";
-import { BACKEND_URL } from "@/lib/constant";
+import {
+  addPlaylistItemClient,
+  deletePlaylistItemClient,
+  deleteVideoClient,
+  getHistoryPositionClient,
+  getVideoByIdClient,
+  getVideoDownloadUrl,
+  getVideoStatusClient,
+  rateVideoClient,
+  saveHistoryPositionClient,
+  toggleFavoriteClient,
+} from "@/lib/api/client";
 import { RelatedVideo, VideoDetail } from "@/lib/types";
 
 interface WatchClientViewProps {
@@ -96,14 +107,7 @@ export function WatchClientView({
     const controller = new AbortController();
     const fetchLastPosition = async () => {
       try {
-        const res = await fetch(
-          `${BACKEND_URL}/history/video/${videoId}/position`,
-          { signal: controller.signal },
-        );
-        if (!res.ok) {
-          throw new Error(`Riwayat video gagal dimuat (${res.status})`);
-        }
-        const data = await res.json();
+        const data = await getHistoryPositionClient(videoId, controller.signal);
         if (data.position > 0) {
           setLastPosition(data.position);
         }
@@ -123,12 +127,7 @@ export function WatchClientView({
       const position = Math.floor(playbackPositionRef.current);
       if (position <= 0) return;
 
-      void fetch(`${BACKEND_URL}/history/video/${videoId}/position`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ position }),
-        keepalive,
-      })
+      void saveHistoryPositionClient(videoId, position, { keepalive })
         .then((response) => {
           if (!response.ok) {
             throw new Error(
@@ -156,23 +155,14 @@ export function WatchClientView({
   }, [savePlaybackPosition]);
 
   useEffect(() => {
-    document.title = `${currentVideo.title} | Videofy`;
-  }, [currentVideo.title]);
-
-  useEffect(() => {
     if (status === "COMPLETED" || status === "FAILED") return;
 
     const interval = setInterval(async () => {
       try {
-        const res = await fetch(`${BACKEND_URL}/videos/${videoId}/status`);
-        if (!res.ok) return;
-        const { transcodeStatus } = await res.json();
+        const { transcodeStatus } = await getVideoStatusClient(videoId);
         setStatus(transcodeStatus);
         if (transcodeStatus === "COMPLETED") {
-          const detailRes = await fetch(`${BACKEND_URL}/videos/${videoId}`);
-          if (detailRes.ok) {
-            setCurrentVideo(await detailRes.json());
-          }
+          setCurrentVideo(await getVideoByIdClient(videoId));
         }
       } catch {}
     }, 8000);
@@ -184,13 +174,7 @@ export function WatchClientView({
   const handleDeleteVideo = async () => {
     try {
       setIsDeleting(true);
-      const res = await fetch(`${BACKEND_URL}/videos/${videoId}`, {
-        method: "DELETE",
-      });
-
-      if (!res.ok) {
-        throw new Error("Gagal menghapus video");
-      }
+      await deleteVideoClient(videoId);
 
       router.push("/");
       router.refresh();
@@ -203,28 +187,14 @@ export function WatchClientView({
 
   // Handler Download Video
   const handleDownload = () => {
-    window.location.href = `${BACKEND_URL}/videos/${currentVideo.id}/download`;
+    window.location.href = getVideoDownloadUrl(currentVideo.id);
   };
 
   // Handler Favorite
   const handleToggleFavorite = async () => {
     setIsFavorite((prev) => !prev);
     try {
-      const response = await fetch(
-        `${BACKEND_URL}/favorites/${currentVideo.id}/favorite`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-        },
-      );
-
-      if (!response.ok) {
-        throw new Error("Gagal memproses favorit");
-      }
-
-      const data = await response.json();
+      const data = await toggleFavoriteClient(currentVideo.id);
       setIsFavorite(data.isFavorite);
     } catch (error: any) {
       toast.error(error.message || "Gagal mengubah status favorit");
@@ -236,18 +206,7 @@ export function WatchClientView({
     if (isRating) return;
     setIsRating(true);
     try {
-      const response = await fetch(
-        `${BACKEND_URL}/videos/${currentVideo.id}/rating`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ rating }),
-        },
-      );
-      if (!response.ok) {
-        throw new Error("Gagal menyimpan rating video");
-      }
-      const result = await response.json();
+      const result = await rateVideoClient(currentVideo.id, rating);
       setCurrentVideo((previous) => ({
         ...previous,
         rating: result.rating,
@@ -285,33 +244,23 @@ export function WatchClientView({
       );
 
       try {
-        const res = await fetch(
-          `${BACKEND_URL}/playlists/${playlistId}/items`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ type: "video", videoId }),
-          },
+        const newItem = await addPlaylistItemClient(playlistId, {
+          type: "video",
+          videoId,
+        });
+        setPlaylistsState((prev) =>
+          prev.map((p) =>
+            p.id === playlistId
+              ? {
+                  ...p,
+                  items: p.items.map((i: any) =>
+                    i.id === tempId ? newItem : i,
+                  ),
+                }
+              : p,
+          ),
         );
-
-        if (res.ok) {
-          const newItem = await res.json();
-          setPlaylistsState((prev) =>
-            prev.map((p) =>
-              p.id === playlistId
-                ? {
-                    ...p,
-                    items: p.items.map((i: any) =>
-                      i.id === tempId ? newItem : i,
-                    ),
-                  }
-                : p,
-            ),
-          );
-          toast.success("Tersimpan ke playlist");
-        } else {
-          throw new Error("Gagal menyimpan");
-        }
+        toast.success("Tersimpan ke playlist");
       } catch (err) {
         toast.error("Gagal menyimpan ke playlist");
         setPlaylistsState((prev) =>
@@ -332,15 +281,8 @@ export function WatchClientView({
       );
 
       try {
-        const res = await fetch(
-          `${BACKEND_URL}/playlists/${playlistId}/items/${savedItemId}`,
-          { method: "DELETE" },
-        );
-        if (res.ok) {
-          toast.success("Dihapus dari playlist");
-        } else {
-          throw new Error("Gagal menghapus");
-        }
+        await deletePlaylistItemClient(playlistId, savedItemId);
+        toast.success("Dihapus dari playlist");
       } catch (err) {
         toast.error("Gagal menghapus dari playlist");
         router.refresh();
@@ -733,7 +675,7 @@ export function WatchClientView({
                       >
                         <div className="relative aspect-video w-24 shrink-0 overflow-hidden rounded bg-muted">
                           <img
-                            src={`${BACKEND_URL}${item.video?.thumbnailUrl || ""}`}
+                            src={getMediaUrl(item.video?.thumbnailUrl || "")}
                             alt={item.video?.title || "Video"}
                             className="h-full w-full object-cover"
                           />

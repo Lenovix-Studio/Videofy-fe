@@ -1,6 +1,11 @@
-import notFound from "@/app/not-found";
-import { BACKEND_URL } from "@/lib/constant";
-import { RelatedVideo, VideoDetail } from "@/lib/types";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import {
+  getPlaylistBySlugServer,
+  getPlaylistsServer,
+  getRelatedVideosServer,
+  getVideoByIdServer,
+} from "@/lib/api/server";
 import { WatchClientView } from "./WatchClientView";
 
 interface PageProps {
@@ -12,56 +17,41 @@ interface PageProps {
   }>;
 }
 
-export default async function WatchPage({ params, searchParams }: PageProps) {
-  const resolvedParams = await params;
-  const resolvedSearchParams = await searchParams;
-  const videoId = resolvedParams.id;
-  const listId = resolvedSearchParams.list;
-
-  let currentVideo: VideoDetail | null = null;
-  let relatedVideos: RelatedVideo[] = [];
-  let userPlaylists: any[] = [];
-  let playlistQueue: any = null;
+export async function generateMetadata({
+  params,
+}: PageProps): Promise<Metadata> {
+  const { id } = await params;
 
   try {
-    const fetchPromises: Promise<any>[] = [
-      fetch(`${BACKEND_URL}/videos/${videoId}`, { cache: "no-store" }),
-      fetch(`${BACKEND_URL}/videos/${videoId}/related`, { cache: "no-store" }),
-      fetch(`${BACKEND_URL}/playlists`, { cache: "no-store" }),
-    ];
-
-    if (listId) {
-      fetchPromises.push(
-        fetch(`${BACKEND_URL}/playlists/${listId}`, { cache: "no-store" }),
-      );
+    const video = await getVideoByIdServer(id);
+    if (video?.title) {
+      return { title: video.title };
     }
-
-    const [detailRes, relatedRes, playlistsRes, queueRes] =
-      await Promise.all(fetchPromises);
-
-    if (!detailRes.ok) {
-      return notFound();
-    }
-
-    currentVideo = await detailRes.json();
-
-    if (relatedRes.ok) {
-      relatedVideos = await relatedRes.json();
-    }
-
-    if (playlistsRes.ok) {
-      userPlaylists = await playlistsRes.json();
-    }
-
-    if (queueRes && queueRes.ok) {
-      playlistQueue = await queueRes.json();
-    }
-  } catch (err) {
-    return notFound();
+  } catch {
+    // Fallback title
   }
 
+  return { title: "Watch" };
+}
+
+export default async function WatchPage({ params, searchParams }: PageProps) {
+  const [{ id: videoId }, { list: listId }] = await Promise.all([
+    params,
+    searchParams,
+  ]);
+
+  const [currentVideo, relatedVideos, userPlaylists, playlistQueue] =
+    await Promise.all([
+      getVideoByIdServer(videoId),
+      getRelatedVideosServer(videoId).catch(() => []),
+      getPlaylistsServer().catch(() => []),
+      listId
+        ? getPlaylistBySlugServer(listId).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
   if (!currentVideo) {
-    return notFound();
+    notFound();
   }
 
   return (

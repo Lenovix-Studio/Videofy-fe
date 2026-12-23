@@ -14,7 +14,6 @@ export interface Playlist {
   _count?: {
     items: number;
   };
-  // Array of items (up to 4 for collage)
   items?: Array<{
     id: string;
     videoId?: string | null;
@@ -22,6 +21,30 @@ export interface Playlist {
     video?: { thumbnailUrl: string } | null;
     photo?: { photoUrl: string } | null;
   }>;
-  // Mendukung penghitungan terpisah video & foto
   stats?: PlaylistItemSummary;
+}
+
+export interface PlaylistDetailItemApi {
+  id: string;
+  type: "video" | "photo";
+  videoId?: string | null;
+  photoId?: string | null;
+  addedAt: string;
+  video?: {
+    title: string;
+    thumbnailUrl: string;
+    duration?: number | null;
+  } | null;
+  photo?: {
+    title: string;
+    photoUrl: string;
+  } | null;
+}
+
+export interface PlaylistDetailApi {
+  id: string;
+  slug: string;
+  title: string;
+  description?: string | null;
+  items?: PlaylistDetailItemApi[];
 }

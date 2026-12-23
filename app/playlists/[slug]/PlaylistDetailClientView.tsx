@@ -10,7 +10,6 @@ import {
   Trash2,
   Calendar,
   Layers,
-  Upload,
   Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -26,17 +25,9 @@ import {
 import { Label } from "@/components/ui/label";
 import { Header } from "@/components/header";
 import { Input } from "@/components/ui/input";
-import { BACKEND_URL } from "@/lib/constant";
-
-export interface PlaylistItem {
-  id: string; // refer to videoId or photoId
-  playlistItemId?: string; // refer to PlaylistItem.id in DB
-  type: "video" | "photo";
-  title: string;
-  thumbnailUrl: string;
-  duration?: string;
-  createdAt: string;
-}
+import { deletePlaylistItemClient, uploadPhotoClient } from "@/lib/api/client";
+import { getMediaUrl } from "@/lib/helper";
+import { PlaylistItem } from "@/lib/types";
 
 interface ClientViewProps {
   slug: string;
@@ -93,18 +84,11 @@ export function PlaylistDetailClientView({
 
     const formData = new FormData(e.currentTarget);
     formData.append("playlistId", playlistId);
-    
+
     try {
       setIsUploading(true);
-      const res = await fetch(`${BACKEND_URL}/videos/upload-photo`, {
-        method: "POST",
-        body: formData,
-      });
+      const data = await uploadPhotoClient(formData);
 
-      if (!res.ok) throw new Error("Gagal mengupload foto");
-
-      const data = await res.json();
-      
       const newItem: PlaylistItem = {
         id: data.id,
         type: "photo",
@@ -125,11 +109,13 @@ export function PlaylistDetailClientView({
   const handleDeleteItem = async (id: string, playlistItemId?: string) => {
     // Optimistic delete
     setItems((prev) => prev.filter((item) => item.id !== id));
-    
+
     if (playlistItemId && playlistId) {
-       try {
-         await fetch(`${BACKEND_URL}/playlists/${playlistId}/items/${playlistItemId}`, { method: 'DELETE' });
-       } catch (err) {}
+      try {
+        await deletePlaylistItemClient(playlistId, playlistItemId);
+      } catch (err) {
+        console.error(err);
+      }
     }
   };
 
@@ -264,7 +250,10 @@ export function PlaylistDetailClientView({
               </div>
             </div>
 
-            <Button onClick={handlePlayAll} className="gap-2 bg-white text-black hover:bg-neutral-200 shadow-md cursor-pointer">
+            <Button
+              onClick={handlePlayAll}
+              className="gap-2 bg-white text-black hover:bg-neutral-200 shadow-md cursor-pointer"
+            >
               <Play className="h-4 w-4 fill-current" /> Putar Semua
             </Button>
           </div>
@@ -279,7 +268,11 @@ export function PlaylistDetailClientView({
           </TabsList>
 
           <TabsContent value="all">
-            <ItemGrid items={filteredItems} onItemClick={handleItemClick} onDeleteClick={handleDeleteItem} />
+            <ItemGrid
+              items={filteredItems}
+              onItemClick={handleItemClick}
+              onDeleteClick={handleDeleteItem}
+            />
           </TabsContent>
 
           <TabsContent value="videos">
@@ -309,11 +302,7 @@ export function PlaylistDetailClientView({
             {selectedPhotoIndex !== null && photosList[selectedPhotoIndex] && (
               <div className="relative w-full h-full flex items-center justify-center overflow-hidden group">
                 <img
-                  src={
-                    photosList[selectedPhotoIndex].thumbnailUrl.startsWith("http")
-                      ? photosList[selectedPhotoIndex].thumbnailUrl
-                      : `${BACKEND_URL}${photosList[selectedPhotoIndex].thumbnailUrl}`
-                  }
+                  src={getMediaUrl(photosList[selectedPhotoIndex].thumbnailUrl)}
                   alt={photosList[selectedPhotoIndex].title}
                   className="max-w-full max-h-full object-contain transition-transform duration-300 ease-out cursor-zoom-in hover:scale-110"
                 />
@@ -396,7 +385,7 @@ function ItemGrid({
           {/* Thumbnail & Badge */}
           <div className="relative aspect-video w-full overflow-hidden bg-muted">
             <img
-              src={item.thumbnailUrl?.startsWith("http") ? item.thumbnailUrl : `${BACKEND_URL}${item.thumbnailUrl}`}
+              src={getMediaUrl(item.thumbnailUrl)}
               alt={item.title}
               className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
             />
@@ -426,9 +415,9 @@ function ItemGrid({
               <Calendar className="h-3 w-3" />
               <span>{item.createdAt}</span>
             </div>
-            
+
             {onDeleteClick && (
-              <button 
+              <button
                 onClick={(e) => {
                   e.stopPropagation();
                   onDeleteClick(item.id, item.playlistItemId);

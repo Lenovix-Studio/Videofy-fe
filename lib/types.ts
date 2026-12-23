@@ -20,7 +20,7 @@ export interface Video {
   videoUrl: string;
   duration: string;
   createdAt: string;
-  favorites?: any;
+  favorites?: unknown;
   tags?: VideoTagRelation[];
   post: {
     id: string;
@@ -28,12 +28,17 @@ export interface Video {
     photoCount: number;
   } | null;
 }
-export interface Meta {
+export interface VideoMeta {
   page: number;
   limit: number;
   totalItems: number;
   totalPages: number;
   hasNextPage: boolean;
+}
+/** @deprecated Gunakan VideoMeta atau HistoryMeta */
+export interface Meta extends VideoMeta {
+  totalVideos?: number;
+  currentPage?: number;
 }
 
 // Tags Page
@@ -147,11 +152,30 @@ export interface HistoryGroup {
   group: string;
   videos: HistoryVideo[];
 }
-export interface Meta {
+export interface HistoryMeta {
   totalVideos: number;
   currentPage: number;
   totalPages: number;
   hasNextPage: boolean;
+}
+
+// Tags Page Videos
+export interface TagVideoApiItem {
+  id: string;
+  title: string;
+  thumbnailUrl: string;
+  duration: number;
+  createdAt: string;
+  post: VideoPostSummary | null;
+}
+
+export interface TagVideoItem {
+  id: string;
+  title: string;
+  thumbnail: string;
+  duration: string;
+  date: string;
+  post: VideoPostSummary | null;
 }
 
 // Favorite Page
@@ -159,7 +183,7 @@ export interface VideoFavorite {
   id: string;
   title: string;
   thumbnail: string;
-  duration: number;
+  duration: string;
   date: string;
   post: VideoPostSummary | null;
 }
@@ -169,4 +193,15 @@ export interface PaginationMeta {
   itemsPerPage: number;
   totalPages: number;
   currentPage: number;
+}
+
+// Playlist Page
+export interface PlaylistItem {
+  id: string;
+  playlistItemId?: string;
+  type: "video" | "photo";
+  title: string;
+  thumbnailUrl: string;
+  duration?: string;
+  createdAt: string;
 }

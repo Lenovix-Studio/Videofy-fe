@@ -1,10 +1,11 @@
-import { BACKEND_URL } from "./constant";
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+import { PUBLIC_API_URL } from "./constant";
 
 export const getMediaUrl = (path: string): string => {
   if (!path) return "";
-  return path.startsWith("http") ? path : `${API_BASE_URL}${path}`;
+  if (path.startsWith("http://") || path.startsWith("https://")) {
+    return path;
+  }
+  return `${PUBLIC_API_URL}${path.startsWith("/") ? "" : "/"}${path}`;
 };
 
 // Format file size (KB, MB, GB, dst)
@@ -73,9 +74,5 @@ export const formatDurationFromSeconds = (totalSecondsStr: string | number) => {
 };
 
 export function getFullMediaUrl(path: string) {
-  if (!path) return "";
-  if (path.startsWith("http://") || path.startsWith("https://")) {
-    return path;
-  }
-  return `${BACKEND_URL}${path.startsWith("/") ? "" : "/"}${path}`;
+  return getMediaUrl(path);
 }

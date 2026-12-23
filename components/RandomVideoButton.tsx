@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Shuffle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { BACKEND_URL } from "@/lib/constant";
+import { getRandomVideoClient } from "@/lib/api/client";
 import { toast } from "sonner";
 
 export function RandomVideoButton() {
@@ -14,13 +14,7 @@ export function RandomVideoButton() {
   const handleRandomVideo = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch(`${BACKEND_URL}/videos/random`, {
-        cache: "no-store",
-      });
-      if (!res.ok) {
-        throw new Error("Gagal mengambil video acak");
-      }
-      const data = await res.json();
+      const data = await getRandomVideoClient();
       if (data && data.id) {
         router.push(`/watch/${data.id}`);
       } else {

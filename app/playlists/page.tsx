@@ -1,7 +1,9 @@
-import { PlaylistClientView } from "./PlaylistClientView";
-import { BACKEND_URL } from "@/lib/constant";
-import { Playlist } from "@/types/playlist";
 import type { Metadata } from "next";
+import { getPlaylistsServer } from "@/lib/api/server";
+import { Playlist } from "@/types/playlist";
+import { PlaylistClientView } from "./PlaylistClientView";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Playlist",
@@ -11,18 +13,7 @@ export default async function PlaylistsPage() {
   let playlists: Playlist[] = [];
 
   try {
-    const res = await fetch(`${BACKEND_URL}/playlists`, { cache: "no-store" });
-    if (res.ok) {
-      playlists = await res.json();
-
-      playlists = playlists.map((p: any) => ({
-        ...p,
-        stats: {
-          totalVideos: p._count?.items || 0,
-          totalPhotos: 0,
-        },
-      }));
-    }
+    playlists = await getPlaylistsServer();
   } catch (err) {
     console.error("Gagal memuat playlists", err);
   }

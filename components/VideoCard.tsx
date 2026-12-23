@@ -1,13 +1,15 @@
-import React, { useState, useRef, useCallback } from "react";
+"use client";
+
+import React, { useState, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Play, Heart } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { BACKEND_URL } from "@/lib/constant";
+import { toggleFavoriteClient } from "@/lib/api/client";
 import { VideoPostBadge } from "@/components/VideoPostBadge";
-import { Tag, Video } from "@/lib/types";
+import { Video } from "@/lib/types";
 import {
   formatDate,
   formatDurationFromSeconds,
@@ -37,12 +39,7 @@ function VideoCardBase({ video, priority = false }: VideoCardProps) {
     setIsFavorite(!isFavorite);
 
     try {
-      const res = await fetch(`${BACKEND_URL}/favorites/${video.id}/favorite`, {
-        method: "POST",
-      });
-      if (!res.ok) throw new Error("Gagal mengubah status favorit");
-
-      const data = await res.json();
+      const data = await toggleFavoriteClient(video.id);
       setIsFavorite(data.isFavorite);
 
       if (data.isFavorite) {
@@ -50,8 +47,10 @@ function VideoCardBase({ video, priority = false }: VideoCardProps) {
       } else {
         toast.success("Dihapus dari favorit");
       }
-    } catch (err: any) {
-      toast.error(err.message);
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : "Gagal mengubah status favorit",
+      );
       setIsFavorite(isFavorite);
     } finally {
       setIsLoadingFav(false);
