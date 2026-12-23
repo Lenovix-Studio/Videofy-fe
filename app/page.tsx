@@ -64,7 +64,7 @@ function HomePageContent() {
           ? `&search=${encodeURIComponent(search)}`
           : "";
         const response = await fetch(
-          `${BACKEND_URL}/videos?page=${pageNum}&limit=10${searchParam}`,
+          `${BACKEND_URL}/videos?page=${pageNum}&limit=15${searchParam}`,
           { cache: "no-store", signal },
         );
         if (!response.ok) throw new Error("Gagal mengambil data video");
@@ -126,9 +126,9 @@ function HomePageContent() {
       />
       <Sidebar />
 
-      <div className="flex pt-16">
+      <div className="flex pt-12">
         <main className="w-full lg:ml-52">
-          <div className="mx-auto max-w-[1600px] px-5 py-8 lg:px-8">
+          <div className="mx-auto max-w-[1650px] px-5 py-8 lg:px-8">
             {isInitialLoading ? (
               <div className="flex min-h-[80vh] w-full items-center justify-center col-span-full">
                 <div className="h-12 w-12 animate-spin rounded-full border-4 border-gray-200 border-t-blue-500" />
@@ -144,7 +144,14 @@ function HomePageContent() {
             ) : (
               <>
                 {/* Video Grid */}
-                <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-5">
+                <Pagination
+                  currentPage={currentPage}
+                  totalPages={totalPages}
+                  onPageChange={updatePage}
+                  disabled={isLoading}
+                  className="pb-4"
+                />
+                <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-5">
                   {videos.map((video, index) => (
                     <VideoCard
                       key={video.id}
@@ -153,14 +160,6 @@ function HomePageContent() {
                     />
                   ))}
                 </div>
-
-                <Pagination
-                  currentPage={currentPage}
-                  totalPages={totalPages}
-                  onPageChange={updatePage}
-                  disabled={isLoading}
-                  className="pt-8"
-                />
               </>
             )}
           </div>
