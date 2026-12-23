@@ -2,12 +2,15 @@
 interface VideoTagRelation {
   tag: Tag;
 }
+
+// Setting Page
 export type TranscodingVideo = {
   id: string;
   title: string;
   fileName: string;
   transcodeStatus: "QUEUED" | "PROCESSING";
 };
+export const TRANSCODE_PER_PAGE = 5;
 
 // Homepage
 export interface Video {
@@ -94,6 +97,8 @@ export interface VideoPost {
 export interface VideoDetail {
   id: string;
   title: string;
+  rating: number;
+  ratingCount: number;
   description: string | null;
   videoUrl: string;
   thumbnailUrl: string;

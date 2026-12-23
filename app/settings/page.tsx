@@ -37,9 +37,7 @@ import { Header } from "@/components/header";
 import { Sidebar } from "@/components/sidebar";
 import { Pagination } from "@/components/Pagination";
 import { BACKEND_URL } from "@/lib/constant";
-import { TranscodingVideo } from "@/lib/types";
-
-const TRANSCODE_PER_PAGE = 5;
+import { TRANSCODE_PER_PAGE, TranscodingVideo } from "@/lib/types";
 
 export default function SettingsPage() {
   const [isResetting, setIsResetting] = useState(false);
@@ -51,6 +49,10 @@ export default function SettingsPage() {
   const [isLoadingTranscodes, setIsLoadingTranscodes] = useState(true);
   const [transcodeError, setTranscodeError] = useState<string | null>(null);
   const [transcodePage, setTranscodePage] = useState(1);
+
+  useEffect(() => {
+    document.title = "Pengaturan | Videofy";
+  }, []);
 
   const loadTranscodingVideos = useCallback(async () => {
     try {

@@ -23,6 +23,10 @@ function HomePageContent() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [debouncedQuery, setDebouncedQuery] = useState<string>("");
 
+  useEffect(() => {
+    document.title = "Beranda | Videofy";
+  }, []);
+
   const requestedPage = Number(searchParams.get("page"));
   const currentPage =
     Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;

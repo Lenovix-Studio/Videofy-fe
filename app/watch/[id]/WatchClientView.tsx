@@ -17,6 +17,7 @@ import {
   AlertCircle,
   ListVideo,
   Plus,
+  Star,
 } from "lucide-react";
 import {
   formatFileSize,
@@ -75,6 +76,8 @@ export function WatchClientView({
   const router = useRouter();
 
   const [currentVideo, setCurrentVideo] = useState<VideoDetail>(initialVideo);
+  const [hoveredRating, setHoveredRating] = useState(0);
+  const [isRating, setIsRating] = useState(false);
   const [status, setStatus] = useState<string>(initialVideo.transcodeStatus);
   const [lastPosition, setLastPosition] = useState<number | null>(null);
   const [relatedVideos, setRelatedVideos] =
@@ -153,6 +156,10 @@ export function WatchClientView({
   }, [savePlaybackPosition]);
 
   useEffect(() => {
+    document.title = `${currentVideo.title} | Videofy`;
+  }, [currentVideo.title]);
+
+  useEffect(() => {
     if (status === "COMPLETED" || status === "FAILED") return;
 
     const interval = setInterval(async () => {
@@ -222,6 +229,37 @@ export function WatchClientView({
     } catch (error: any) {
       toast.error(error.message || "Gagal mengubah status favorit");
       setIsFavorite((prev) => !prev);
+    }
+  };
+
+  const handleRateVideo = async (rating: number) => {
+    if (isRating) return;
+    setIsRating(true);
+    try {
+      const response = await fetch(
+        `${BACKEND_URL}/videos/${currentVideo.id}/rating`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ rating }),
+        },
+      );
+      if (!response.ok) {
+        throw new Error("Gagal menyimpan rating video");
+      }
+      const result = await response.json();
+      setCurrentVideo((previous) => ({
+        ...previous,
+        rating: result.rating,
+        ratingCount: result.ratingCount,
+      }));
+      toast.success(`Rating ${rating} bintang berhasil disimpan`);
+    } catch (error: unknown) {
+      toast.error(
+        error instanceof Error ? error.message : "Gagal menyimpan rating",
+      );
+    } finally {
+      setIsRating(false);
     }
   };
 
@@ -406,6 +444,41 @@ export function WatchClientView({
                   </div>
                 </>
               )}
+            </div>
+
+            <div className="mt-3 flex items-center gap-2">
+              <span className="text-xs font-medium text-muted-foreground">
+                Rating
+              </span>
+              <div
+                className="flex items-center"
+                onMouseLeave={() => setHoveredRating(0)}
+                aria-label="Beri rating video"
+              >
+                {[1, 2, 3, 4, 5].map((rating) => (
+                  <button
+                    key={rating}
+                    type="button"
+                    disabled={isRating}
+                    onMouseEnter={() => setHoveredRating(rating)}
+                    onClick={() => void handleRateVideo(rating)}
+                    className="p-0.5 text-amber-500 disabled:cursor-not-allowed"
+                    aria-label={`Beri rating ${rating} bintang`}
+                  >
+                    <Star
+                      className={`h-4 w-4 ${
+                        rating <=
+                        (hoveredRating || Math.round(currentVideo.rating))
+                          ? "fill-current"
+                          : "fill-transparent"
+                      }`}
+                    />
+                  </button>
+                ))}
+              </div>
+              <span className="text-xs text-muted-foreground">
+                {currentVideo.rating.toFixed(1)} ({currentVideo.ratingCount})
+              </span>
             </div>
 
             {/* Channel Info & Actions Bar */}

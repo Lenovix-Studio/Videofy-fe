@@ -26,6 +26,10 @@ export default function TagsPage() {
   const [isVideoLoading, setIsVideoLoading] = useState(false);
 
   useEffect(() => {
+    document.title = "Tag | Videofy";
+  }, []);
+
+  useEffect(() => {
     setPage(1);
     setFilteredVideos([]);
   }, [selectedTag]);

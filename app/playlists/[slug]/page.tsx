@@ -4,6 +4,7 @@ import {
 } from "./PlaylistDetailClientView";
 import { BACKEND_URL } from "@/lib/constant";
 import { notFound } from "next/navigation";
+import type { Metadata } from "next";
 
 interface PageProps {
   params: Promise<{

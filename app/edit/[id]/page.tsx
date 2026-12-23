@@ -69,6 +69,10 @@ export default function EditVideoPage() {
   const [availableTags, setAvailableTags] = useState<TagOption[]>([]);
   const [isFetchingTags, setIsFetchingTags] = useState(false);
 
+  useEffect(() => {
+    document.title = "Edit Video | Videofy";
+  }, []);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!videoId) return;

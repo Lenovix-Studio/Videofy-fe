@@ -18,7 +18,10 @@ export default function HistoryPage() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Fetch data history dari NestJS API
+  useEffect(() => {
+    document.title = "Riwayat | Videofy";
+  }, []);
+
   const fetchHistory = async () => {
     try {
       setIsLoading(true);

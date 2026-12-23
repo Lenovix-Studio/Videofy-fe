@@ -1,6 +1,11 @@
 import { PlaylistClientView } from "./PlaylistClientView";
 import { BACKEND_URL } from "@/lib/constant";
 import { Playlist } from "@/types/playlist";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Playlist",
+};
 
 export default async function PlaylistsPage() {
   let playlists: Playlist[] = [];

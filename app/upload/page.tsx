@@ -57,17 +57,23 @@ export default function UploadPage() {
   const [videoTagInputs, setVideoTagInputs] = useState<Record<string, string>>(
     {},
   );
+  const [generalTags, setGeneralTags] = useState<string[]>([]);
+  const [generalTagInput, setGeneralTagInput] = useState("");
   const [activeTagVideoId, setActiveTagVideoId] = useState<string | null>(null);
   const [availableTags, setAvailableTags] = useState<TagOption[]>([]);
   const [isFetchingTags, setIsFetchingTags] = useState(false);
 
   const tagInput = activeTagVideoId
     ? (videoTagInputs[activeTagVideoId] ?? "")
-    : "";
+    : generalTagInput;
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const thumbInputRef = useRef<HTMLInputElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    document.title = "Upload | Videofy";
+  }, []);
 
   // Fetch tag
   useEffect(() => {
@@ -109,20 +115,59 @@ export default function UploadPage() {
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    handleAddVideoFiles(e.dataTransfer.files);
+    handleAddMediaFiles(e.dataTransfer.files);
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) handleAddVideoFiles(e.target.files);
+    if (e.target.files) handleAddMediaFiles(e.target.files);
     e.currentTarget.value = "";
+  };
+
+  const handleAddMediaFiles = (files: FileList | File[]) => {
+    const candidates = Array.from(files);
+    const emptyFiles = candidates.filter((file) => file.size === 0);
+    if (emptyFiles.length > 0) {
+      toast.error(
+        `${emptyFiles.length} file rusak atau kosong (0 byte): ${emptyFiles.map((file) => file.name).join(", ")}. Pilih ulang file yang valid.`,
+      );
+    }
+
+    const validCandidates = candidates.filter((file) => file.size > 0);
+    const videoFiles = validCandidates.filter(
+      (file) =>
+        file.type.startsWith("video/") ||
+        file.name.toLowerCase().endsWith(".ts"),
+    );
+    const imageFiles = validCandidates.filter((file) =>
+      file.type.startsWith("image/"),
+    );
+    const unknownFiles = validCandidates.filter(
+      (file) =>
+        !file.type.startsWith("video/") &&
+        !file.type.startsWith("image/") &&
+        !file.name.toLowerCase().endsWith(".ts"),
+    );
+
+    if (unknownFiles.length > 0) {
+      toast.error("Format tidak didukung. Gunakan file video atau gambar.");
+    }
+    if (videoFiles.length > 0) handleAddVideoFiles(videoFiles);
+    if (imageFiles.length > 0) handleAddPhotos(imageFiles);
   };
 
   const handleAddVideoFiles = (files: FileList | File[]) => {
     const candidates = Array.from(files);
+    const emptyFiles = candidates.filter((file) => file.size === 0);
+    if (emptyFiles.length > 0) {
+      toast.error(
+        `${emptyFiles.length} file video rusak atau kosong (0 byte). Pilih ulang file yang valid.`,
+      );
+    }
     const videoFiles = candidates.filter(
       (file) =>
-        file.type.startsWith("video/") ||
-        file.name.toLowerCase().endsWith(".ts"),
+        file.size > 0 &&
+        (file.type.startsWith("video/") ||
+          file.name.toLowerCase().endsWith(".ts")),
     );
 
     if (videoFiles.length !== candidates.length) {
@@ -159,12 +204,18 @@ export default function UploadPage() {
     if (activeTagVideoId === videoId) setActiveTagVideoId(null);
   };
 
-  const handleAddPhotos = (files: FileList | null) => {
+  const handleAddPhotos = (files: FileList | File[] | null) => {
     if (!files) return;
 
     const selected = Array.from(files);
-    const imageFiles = selected.filter((file) =>
-      file.type.startsWith("image/"),
+    const emptyFiles = selected.filter((file) => file.size === 0);
+    if (emptyFiles.length > 0) {
+      toast.error(
+        "File gambar rusak atau kosong (0 byte). Pilih ulang foto yang valid.",
+      );
+    }
+    const imageFiles = selected.filter(
+      (file) => file.size > 0 && file.type.startsWith("image/"),
     );
     if (imageFiles.length !== selected.length) {
       toast.error("Semua foto tambahan harus berupa gambar.");
@@ -192,7 +243,11 @@ export default function UploadPage() {
 
   const handleThumbSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file && file.type.startsWith("image/")) {
+    if (file && file.size === 0) {
+      toast.error(
+        "File thumbnail rusak atau kosong (0 byte). Pilih gambar lain.",
+      );
+    } else if (file && file.type.startsWith("image/")) {
       setThumbnailFile(file);
       setThumbPreview(URL.createObjectURL(file));
     } else {
@@ -294,6 +349,29 @@ export default function UploadPage() {
     }
   };
 
+  const addGeneralTags = (values: string[]) => {
+    const tagsToAdd = values
+      .flatMap((value) => value.split(/,|\n/))
+      .map((tag) => tag.trim())
+      .filter(Boolean);
+    setGeneralTags((previous) => {
+      const next = [...previous];
+      tagsToAdd.forEach((tag) => {
+        if (
+          !next.some((current) => current.toLowerCase() === tag.toLowerCase())
+        ) {
+          next.push(tag);
+        }
+      });
+      return next;
+    });
+    setGeneralTagInput("");
+  };
+
+  const removeGeneralTag = (tagToRemove: string) => {
+    setGeneralTags((previous) => previous.filter((tag) => tag !== tagToRemove));
+  };
+
   // Eksekusi API Upload Video
   const executeUpload = async () => {
     setShowConfirmDialog(false);
@@ -306,7 +384,11 @@ export default function UploadPage() {
     if (source) formData.append("source", source);
     formData.append(
       "videoTags",
-      JSON.stringify(selectedVideos.map((video) => video.tags)),
+      JSON.stringify(
+        selectedVideos.map((video) =>
+          video.tags.length > 0 ? video.tags : generalTags,
+        ),
+      ),
     );
     formData.append("skipEncode", String(skipEncode));
     selectedVideos.forEach((video) => formData.append("video", video.file));
@@ -477,6 +559,82 @@ export default function UploadPage() {
                 disabled={isUploading}
               />
             </div>
+
+            <div className="space-y-2">
+              <Label
+                htmlFor="general-tags"
+                className="flex items-center gap-1.5 text-sm font-medium"
+              >
+                <Tag className="h-4 w-4 text-muted-foreground" />
+                Tag umum untuk semua video
+              </Label>
+              <div className="flex min-h-10 flex-wrap items-center gap-1.5 rounded-md border border-input bg-background p-2 focus-within:ring-2 focus-within:ring-ring">
+                {generalTags.map((tag) => (
+                  <Badge
+                    key={tag}
+                    variant="secondary"
+                    className="flex items-center gap-1 py-1 pl-2.5 pr-1 text-xs"
+                  >
+                    {tag}
+                    <button
+                      type="button"
+                      onClick={() => removeGeneralTag(tag)}
+                      disabled={isUploading}
+                      aria-label={`Hapus tag umum ${tag}`}
+                      className="rounded-full p-0.5 hover:bg-muted-foreground/20"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </Badge>
+                ))}
+                <Input
+                  id="general-tags"
+                  value={generalTagInput}
+                  onFocus={() => setActiveTagVideoId(null)}
+                  onChange={(event) => setGeneralTagInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === ",") {
+                      event.preventDefault();
+                      addGeneralTags([generalTagInput]);
+                    }
+                  }}
+                  disabled={isUploading}
+                  placeholder="Tambah tag untuk video tanpa tag khusus..."
+                  className="h-6 min-w-52 flex-1 border-0 p-0 shadow-none focus-visible:ring-0"
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Tag umum dipakai hanya oleh video yang tidak memiliki tag
+                sendiri.
+              </p>
+              {activeTagVideoId === null && availableTags.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {availableTags
+                    .filter(
+                      (tag) =>
+                        !generalTags.some(
+                          (selected) =>
+                            selected.toLowerCase() === tag.name.toLowerCase(),
+                        ),
+                    )
+                    .map((tag) => (
+                      <button
+                        key={tag.id}
+                        type="button"
+                        onClick={() => addGeneralTags([tag.name])}
+                        disabled={isUploading}
+                      >
+                        <Badge
+                          variant="outline"
+                          className="cursor-pointer px-2.5 py-1 text-xs"
+                        >
+                          + {tag.name}
+                        </Badge>
+                      </button>
+                    ))}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Thumbnail */}
@@ -575,47 +733,6 @@ export default function UploadPage() {
               Video dalam satu post <span className="text-destructive">*</span>
             </Label>
 
-            <div
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onDrop={handleDrop}
-              onClick={() => fileInputRef.current?.click()}
-              className={`group flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-10 text-center transition-all cursor-pointer ${
-                isDragging
-                  ? "border-primary bg-primary/10 scale-[0.99]"
-                  : "border-muted-foreground/25 hover:border-primary/50 hover:bg-muted/30"
-              }`}
-            >
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="video/*,.ts"
-                multiple
-                onChange={handleFileSelect}
-                onClick={(event) => event.stopPropagation()}
-                className="hidden"
-              />
-              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary group-hover:scale-110 transition-transform">
-                <Upload className="h-7 w-7" />
-              </div>
-              <h3 className="mt-4 text-base font-semibold text-foreground">
-                Tarik & Lepas video untuk post ini
-              </h3>
-              <p className="mt-1 text-xs text-muted-foreground max-w-xs">
-                Pilih video sebanyak yang diperlukan. Urutan di bawah ini
-                menjadi urutan playlist. File MPEG-TS (.ts) akan dikonversi ke
-                MP4.
-              </p>
-              <Button
-                variant="secondary"
-                size="sm"
-                type="button"
-                className="mt-5 font-medium shadow-sm"
-              >
-                Pilih File Dari Komputer
-              </Button>
-            </div>
-
             <label
               htmlFor="skip-encode"
               className="flex cursor-pointer items-start gap-3 rounded-xl border bg-card/60 p-3 transition-colors hover:bg-muted/40"
@@ -636,6 +753,47 @@ export default function UploadPage() {
                 </p>
               </div>
             </label>
+
+            <div
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              onClick={() => fileInputRef.current?.click()}
+              className={`group flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-10 text-center transition-all cursor-pointer ${
+                isDragging
+                  ? "border-primary bg-primary/10 scale-[0.99]"
+                  : "border-muted-foreground/25 hover:border-primary/50 hover:bg-muted/30"
+              }`}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="video/*,image/*,.ts"
+                multiple
+                onChange={handleFileSelect}
+                onClick={(event) => event.stopPropagation()}
+                className="hidden"
+              />
+              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary group-hover:scale-110 transition-transform">
+                <Upload className="h-7 w-7" />
+              </div>
+              <h3 className="mt-4 text-base font-semibold text-foreground">
+                Tarik & Lepas video atau gambar untuk post ini
+              </h3>
+              <p className="mt-1 text-xs text-muted-foreground max-w-xs">
+                Pilih video sebanyak yang diperlukan. Urutan di bawah ini
+                menjadi urutan playlist. File MPEG-TS (.ts) akan dikonversi ke
+                MP4.
+              </p>
+              <Button
+                variant="secondary"
+                size="sm"
+                type="button"
+                className="mt-5 font-medium shadow-sm"
+              >
+                Pilih File Dari Komputer
+              </Button>
+            </div>
 
             {isUploading && (
               <div className="space-y-1.5">
