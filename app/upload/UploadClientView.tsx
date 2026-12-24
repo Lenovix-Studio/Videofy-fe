@@ -284,6 +284,8 @@ export function UploadClientView({ initialTags }: UploadClientViewProps) {
 
     if (activeTagVideoId && tagInput.trim()) {
       addVideoTags(activeTagVideoId, [tagInput]);
+    } else if (!activeTagVideoId && generalTagInput.trim()) {
+      addGeneralTags([generalTagInput]);
     }
 
     setShowConfirmDialog(true);
@@ -905,11 +907,60 @@ export function UploadClientView({ initialTags }: UploadClientViewProps) {
                             addGeneralTags([generalTagInput]);
                           }
                         }}
+                        onPaste={(event) => {
+                          const pastedText =
+                            event.clipboardData.getData("text");
+                          if (
+                            pastedText.includes(",") ||
+                            pastedText.includes("\n")
+                          ) {
+                            event.preventDefault();
+                            addGeneralTags([pastedText]);
+                          }
+                        }}
                         disabled={isUploading}
                         placeholder="Tag default..."
                         className="h-6 min-w-28 flex-1 border-0 p-0 shadow-none focus-visible:ring-0"
                       />
                     </div>
+                    {activeTagVideoId === null &&
+                      availableTags.filter(
+                        (tag) =>
+                          !generalTags.some(
+                            (selected) =>
+                              selected.toLowerCase() === tag.name.toLowerCase(),
+                          ),
+                      ).length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {availableTags
+                            .filter(
+                              (tag) =>
+                                !generalTags.some(
+                                  (selected) =>
+                                    selected.toLowerCase() ===
+                                    tag.name.toLowerCase(),
+                                ),
+                            )
+                            .slice(0, 8)
+                            .map((tag) => (
+                              <button
+                                key={tag.id}
+                                type="button"
+                                onClick={() =>
+                                  !isUploading && addGeneralTags([tag.name])
+                                }
+                                disabled={isUploading}
+                              >
+                                <Badge
+                                  variant="outline"
+                                  className="cursor-pointer px-2.5 py-1 text-xs"
+                                >
+                                  + {tag.name}
+                                </Badge>
+                              </button>
+                            ))}
+                        </div>
+                      )}
                   </div>
                 </div>
 
